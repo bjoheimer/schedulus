@@ -1,2 +1,26 @@
-# schedulus
-Simple, vibe-coded time-planning app for semester plans.
+# Schedulus
+
+A fast, local-first, minimal semester schedule planner for school and university timetables.
+
+## Features
+- **Multiple Saved Schedules**: Create, duplicate, switch, backup (`.json`), and manage multiple semester schedules stored locally in `localStorage`.
+- **Configurable University Time Slots**: Initialize each schedule with built-in presets (90-min c.t., 60-min hourly, 75-min US blocks, 45-min school periods), an auto-generator, or custom slots.
+- **Single-Click Quick-Place & Drag-and-Drop**: Select any module and drop lectures, exercises, tutorials, labs, or seminars into time slots with a single click—or drag modules and events directly onto the grid.
+- **Manual / Custom-Time Events**: Add events at arbitrary start/end times outside regular university slots.
+- **Color-Coded Toggleable Modules**: Group sessions under modules with distinct colors and toggle each module on or off with a checkbox.
+- **Overlap Detection & Highlighting**: Automatically splits colliding events side-by-side, highlights them with a conflict badge and stripe pattern, and lists overlaps in the header popover.
+- **Exam Dates & Calendar Overview**: Add one or more exam dates per module (Midterm, Final, Oral, Retake), switch between **Timetable** and **Exams** via the header slide switch, and view a monthly exam calendar + chronological prep timeline showing exact preparation days between exams for active modules.
+- **Vector PDF Export**: Export a crisp A4 landscape timetable PDF or Exam Overview PDF with active modules legend and conflict/prep indicators.
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+## Scripts
+- `npm run dev` — Start local development server
+- `npm run typecheck` — Run TypeScript type checking
+- `npm run test` — Run unit tests (Vitest)
+- `npm run build` — Build production bundle

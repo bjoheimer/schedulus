@@ -1,0 +1,595 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createSampleSchedules } from '../constants/sampleData';
+import type {
+  DayOfWeek,
+  EventKind,
+  ExamEntry,
+  ModuleColorId,
+  ModuleItem,
+  Schedule,
+  ScheduleEvent,
+  TimeSlot,
+} from '../types/schedule';
+import { createId } from '../utils/id';
+import { loadAppState, saveAppState, type PersistedAppState } from '../utils/storage';
+
+const MAX_HISTORY = 30;
+
+export interface CreateScheduleInput {
+  name: string;
+  subtitle: string;
+  activeDays: DayOfWeek[];
+  timeSlots: TimeSlot[];
+}
+
+export interface UpdateScheduleInput {
+  name?: string;
+  subtitle?: string;
+  activeDays?: DayOfWeek[];
+  timeSlots?: TimeSlot[];
+}
+
+export interface ModuleInput {
+  name: string;
+  shortCode: string;
+  color: ModuleColorId;
+  credits?: number;
+  exams?: ExamEntry[];
+}
+
+export interface EventInput {
+  moduleId: string | null;
+  title: string;
+  kind: EventKind;
+  day: DayOfWeek;
+  startMinutes: number;
+  endMinutes: number;
+  slotId: string | null;
+  location: string;
+  notes: string;
+  customColor?: ModuleColorId;
+}
+
+interface HistoryState {
+  past: PersistedAppState[];
+  present: PersistedAppState;
+  future: PersistedAppState[];
+}
+
+function getInitialAppState(): PersistedAppState {
+  const saved = loadAppState();
+  if (saved) return saved;
+  const defaults = createSampleSchedules();
+  return {
+    schedules: defaults,
+    activeScheduleId: defaults[0].id,
+  };
+}
+
+function getInitialHistory(): HistoryState {
+  return {
+    past: [],
+    present: getInitialAppState(),
+    future: [],
+  };
+}
+
+export function useSchedules() {
+  const [history, setHistory] = useState<HistoryState>(getInitialHistory);
+  const state = history.present;
+
+  useEffect(() => {
+    saveAppState(state);
+  }, [state]);
+
+  const commit = useCallback(
+    (updater: (prev: PersistedAppState) => PersistedAppState, recordHistory = true) => {
+      setHistory((h) => {
+        const next = updater(h.present);
+        if (next === h.present) return h;
+        if (!recordHistory) {
+          return { ...h, present: next };
+        }
+        return {
+          past: [...h.past.slice(-(MAX_HISTORY - 1)), h.present],
+          present: next,
+          future: [],
+        };
+      });
+    },
+    []
+  );
+
+  const activeSchedule = useMemo(
+    () =>
+      state.schedules.find((s) => s.id === state.activeScheduleId) ??
+      state.schedules[0] ??
+      null,
+    [state]
+  );
+
+  const selectSchedule = useCallback(
+    (id: string) => {
+      commit((prev) => {
+        if (prev.activeScheduleId === id) return prev;
+        if (!prev.schedules.some((s) => s.id === id)) return prev;
+        return { ...prev, activeScheduleId: id };
+      }, false);
+    },
+    [commit]
+  );
+
+  const createSchedule = useCallback(
+    (input: CreateScheduleInput): Schedule => {
+      const now = new Date().toISOString();
+      const sortedSlots = [...input.timeSlots].sort(
+        (a, b) => a.startMinutes - b.startMinutes
+      );
+      const newSchedule: Schedule = {
+        id: createId('sched'),
+        name: input.name.trim() || 'Untitled Schedule',
+        subtitle: input.subtitle.trim(),
+        activeDays:
+          input.activeDays.length > 0
+            ? [...input.activeDays].sort((a, b) => a - b)
+            : [0, 1, 2, 3, 4],
+        timeSlots: sortedSlots,
+        modules: [],
+        events: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit((prev) => ({
+        schedules: [...prev.schedules, newSchedule],
+        activeScheduleId: newSchedule.id,
+      }));
+      return newSchedule;
+    },
+    [commit]
+  );
+
+  const updateSchedule = useCallback(
+    (id: string, patch: UpdateScheduleInput) => {
+      commit((prev) => ({
+        ...prev,
+        schedules: prev.schedules.map((s) => {
+          if (s.id !== id) return s;
+          const nextSlots = patch.timeSlots
+            ? [...patch.timeSlots].sort((a, b) => a.startMinutes - b.startMinutes)
+            : s.timeSlots;
+          const slotMap = new Map(nextSlots.map((sl) => [sl.id, sl]));
+
+          const nextEvents = patch.timeSlots
+            ? s.events.map((evt) => {
+                if (!evt.slotId) return evt;
+                const matched = slotMap.get(evt.slotId);
+                if (!matched) {
+                  return { ...evt, slotId: null };
+                }
+                return {
+                  ...evt,
+                  startMinutes: matched.startMinutes,
+                  endMinutes: matched.endMinutes,
+                };
+              })
+            : s.events;
+
+          return {
+            ...s,
+            name: patch.name !== undefined ? patch.name.trim() || s.name : s.name,
+            subtitle: patch.subtitle !== undefined ? patch.subtitle.trim() : s.subtitle,
+            activeDays: patch.activeDays
+              ? [...patch.activeDays].sort((a, b) => a - b)
+              : s.activeDays,
+            timeSlots: nextSlots,
+            events: nextEvents,
+            updatedAt: new Date().toISOString(),
+          };
+        }),
+      }));
+    },
+    [commit]
+  );
+
+  const duplicateSchedule = useCallback(
+    (id: string): Schedule | null => {
+      const source = state.schedules.find((s) => s.id === id);
+      if (!source) return null;
+      const now = new Date().toISOString();
+      const duplicated: Schedule = {
+        ...structuredClone(source),
+        id: createId('sched'),
+        name: `${source.name} (Copy)`,
+        createdAt: now,
+        updatedAt: now,
+      };
+      commit((prev) => ({
+        schedules: [...prev.schedules, duplicated],
+        activeScheduleId: duplicated.id,
+      }));
+      return duplicated;
+    },
+    [commit, state.schedules]
+  );
+
+  const deleteSchedule = useCallback(
+    (id: string) => {
+      commit((prev) => {
+        const remaining = prev.schedules.filter((s) => s.id !== id);
+        const nextActive =
+          prev.activeScheduleId === id
+            ? remaining[0]?.id ?? ''
+            : prev.activeScheduleId;
+        return {
+          schedules: remaining,
+          activeScheduleId: nextActive,
+        };
+      });
+    },
+    [commit]
+  );
+
+  const importSchedule = useCallback(
+    (schedule: Schedule) => {
+      commit((prev) => ({
+        schedules: [...prev.schedules, schedule],
+        activeScheduleId: schedule.id,
+      }));
+    },
+    [commit]
+  );
+
+  const updateActiveSchedule = useCallback(
+    (transform: (schedule: Schedule) => Schedule, recordHistory = true) => {
+      commit((prev) => {
+        const targetId = prev.activeScheduleId;
+        let changed = false;
+        const schedules = prev.schedules.map((s) => {
+          if (s.id !== targetId) return s;
+          changed = true;
+          return {
+            ...transform(s),
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        return changed ? { ...prev, schedules } : prev;
+      }, recordHistory);
+    },
+    [commit]
+  );
+
+  const addModule = useCallback(
+    (input: ModuleInput): ModuleItem => {
+      const mod: ModuleItem = {
+        id: createId('mod'),
+        name: input.name.trim(),
+        shortCode: input.shortCode.trim(),
+        color: input.color,
+        visible: true,
+        credits: input.credits,
+        exams: input.exams ?? [],
+      };
+      updateActiveSchedule((s) => ({
+        ...s,
+        modules: [...s.modules, mod],
+      }));
+      return mod;
+    },
+    [updateActiveSchedule]
+  );
+
+  const updateModule = useCallback(
+    (moduleId: string, patch: Partial<ModuleInput & { visible: boolean }>) => {
+      updateActiveSchedule((s) => {
+        const prevMod = s.modules.find((m) => m.id === moduleId);
+        const nextName =
+          patch.name !== undefined
+            ? patch.name.trim() || prevMod?.name || ''
+            : prevMod?.name || '';
+        return {
+          ...s,
+          modules: s.modules.map((m) =>
+            m.id === moduleId
+              ? {
+                  ...m,
+                  ...patch,
+                  name: patch.name !== undefined ? nextName : m.name,
+                  shortCode:
+                    patch.shortCode !== undefined
+                      ? patch.shortCode.trim()
+                      : m.shortCode,
+                }
+              : m
+          ),
+          events:
+            patch.name !== undefined && prevMod
+              ? s.events.map((e) =>
+                  e.moduleId === moduleId && e.title === prevMod.name
+                    ? { ...e, title: nextName }
+                    : e
+                )
+              : s.events,
+        };
+      });
+    },
+    [updateActiveSchedule]
+  );
+
+  const toggleModule = useCallback(
+    (moduleId: string) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        modules: s.modules.map((m) =>
+          m.id === moduleId ? { ...m, visible: !m.visible } : m
+        ),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
+  const toggleAllModules = useCallback(
+    (visible: boolean) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        modules: s.modules.map((m) => ({ ...m, visible })),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
+  const deleteModule = useCallback(
+    (moduleId: string) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        modules: s.modules.filter((m) => m.id !== moduleId),
+        events: s.events.filter((e) => e.moduleId !== moduleId),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
+  const addEvent = useCallback(
+    (input: EventInput): ScheduleEvent => {
+      const evt: ScheduleEvent = {
+        id: createId('evt'),
+        ...input,
+        title: input.title.trim(),
+        location: input.location.trim(),
+        notes: input.notes.trim(),
+      };
+      updateActiveSchedule((s) => ({
+        ...s,
+        events: [...s.events, evt],
+      }));
+      return evt;
+    },
+    [updateActiveSchedule]
+  );
+
+  const updateEvent = useCallback(
+    (eventId: string, patch: Partial<EventInput>) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        events: s.events.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                ...patch,
+                title: patch.title !== undefined ? patch.title.trim() : e.title,
+                location:
+                  patch.location !== undefined ? patch.location.trim() : e.location,
+                notes: patch.notes !== undefined ? patch.notes.trim() : e.notes,
+              }
+            : e
+        ),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
+  const deleteEvent = useCallback(
+    (eventId: string) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        events: s.events.filter((e) => e.id !== eventId),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
+  const moveEventToSlot = useCallback(
+    (eventId: string, day: DayOfWeek, slot: TimeSlot) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        events: s.events.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                day,
+                slotId: slot.id,
+                startMinutes: slot.startMinutes,
+                endMinutes: slot.endMinutes,
+              }
+            : e
+        ),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
+  const addModuleExam = useCallback(
+    (moduleId: string, exam: Omit<ExamEntry, 'id'>): ExamEntry => {
+      const created: ExamEntry = {
+        id: createId('exam'),
+        date: exam.date,
+        label: exam.label.trim() || 'Exam',
+        startTime: exam.startTime?.trim() || undefined,
+        durationMinutes: exam.durationMinutes,
+        location: exam.location?.trim() || undefined,
+        notes: exam.notes?.trim() || undefined,
+      };
+      updateActiveSchedule((s) => ({
+        ...s,
+        modules: s.modules.map((m) =>
+          m.id === moduleId
+            ? { ...m, exams: [...(m.exams ?? []), created] }
+            : m
+        ),
+      }));
+      return created;
+    },
+    [updateActiveSchedule]
+  );
+
+  const updateModuleExam = useCallback(
+    (
+      moduleId: string,
+      examId: string,
+      patch: Partial<Omit<ExamEntry, 'id'>>,
+      targetModuleId?: string
+    ) => {
+      updateActiveSchedule((s) => {
+        const destModuleId = targetModuleId ?? moduleId;
+        if (destModuleId === moduleId) {
+          return {
+            ...s,
+            modules: s.modules.map((m) =>
+              m.id === moduleId
+                ? {
+                    ...m,
+                    exams: (m.exams ?? []).map((ex) =>
+                      ex.id === examId
+                        ? {
+                            ...ex,
+                            ...patch,
+                            label:
+                              patch.label !== undefined
+                                ? patch.label.trim() || ex.label
+                                : ex.label,
+                            location:
+                              patch.location !== undefined
+                                ? patch.location.trim() || undefined
+                                : ex.location,
+                            notes:
+                              patch.notes !== undefined
+                                ? patch.notes.trim() || undefined
+                                : ex.notes,
+                          }
+                        : ex
+                    ),
+                  }
+                : m
+            ),
+          };
+        }
+
+        const sourceMod = s.modules.find((m) => m.id === moduleId);
+        const existingExam = sourceMod?.exams?.find((ex) => ex.id === examId);
+        if (!existingExam) return s;
+
+        const movedExam: ExamEntry = {
+          ...existingExam,
+          ...patch,
+          label:
+            patch.label !== undefined
+              ? patch.label.trim() || existingExam.label
+              : existingExam.label,
+          location:
+            patch.location !== undefined
+              ? patch.location.trim() || undefined
+              : existingExam.location,
+          notes:
+            patch.notes !== undefined
+              ? patch.notes.trim() || undefined
+              : existingExam.notes,
+        };
+
+        return {
+          ...s,
+          modules: s.modules.map((m) => {
+            if (m.id === moduleId) {
+              return {
+                ...m,
+                exams: (m.exams ?? []).filter((ex) => ex.id !== examId),
+              };
+            }
+            if (m.id === destModuleId) {
+              return {
+                ...m,
+                exams: [...(m.exams ?? []), movedExam],
+              };
+            }
+            return m;
+          }),
+        };
+      });
+    },
+    [updateActiveSchedule]
+  );
+
+  const deleteModuleExam = useCallback(
+    (moduleId: string, examId: string) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        modules: s.modules.map((m) =>
+          m.id === moduleId
+            ? { ...m, exams: (m.exams ?? []).filter((ex) => ex.id !== examId) }
+            : m
+        ),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
+  const undo = useCallback(() => {
+    setHistory((h) => {
+      if (h.past.length === 0) return h;
+      const previous = h.past[h.past.length - 1];
+      return {
+        past: h.past.slice(0, -1),
+        present: previous,
+        future: [h.present, ...h.future.slice(0, MAX_HISTORY - 1)],
+      };
+    });
+  }, []);
+
+  const redo = useCallback(() => {
+    setHistory((h) => {
+      if (h.future.length === 0) return h;
+      const next = h.future[0];
+      return {
+        past: [...h.past.slice(-(MAX_HISTORY - 1)), h.present],
+        present: next,
+        future: h.future.slice(1),
+      };
+    });
+  }, []);
+
+  return {
+    schedules: state.schedules,
+    activeSchedule,
+    activeScheduleId: state.activeScheduleId,
+    selectSchedule,
+    createSchedule,
+    updateSchedule,
+    duplicateSchedule,
+    deleteSchedule,
+    importSchedule,
+    addModule,
+    updateModule,
+    toggleModule,
+    toggleAllModules,
+    deleteModule,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    moveEventToSlot,
+    addModuleExam,
+    updateModuleExam,
+    deleteModuleExam,
+    undo,
+    redo,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
+  };
+}

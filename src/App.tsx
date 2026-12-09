@@ -1,0 +1,560 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CalendarPlus } from 'lucide-react';
+import { EVENT_KIND_MAP } from './constants/colors';
+import { ExamOverview } from './components/ExamOverview';
+import { Header } from './components/Header';
+import { ModuleSidebar } from './components/ModuleSidebar';
+import { QuickPlaceBar } from './components/QuickPlaceBar';
+import { TimetableGrid } from './components/TimetableGrid';
+import { EventModal, type EventModalDraft } from './components/modals/EventModal';
+import { ExamModal, type ExamModalDraft } from './components/modals/ExamModal';
+import { ModuleModal } from './components/modals/ModuleModal';
+import { ScheduleWizardModal } from './components/modals/ScheduleWizardModal';
+import { useSchedules } from './hooks/useSchedules';
+import type {
+  AppView,
+  DayOfWeek,
+  ModuleItem,
+  QuickPlaceState,
+  TimeSlot,
+} from './types/schedule';
+import {
+  computeExamGaps,
+  computeExamSummary,
+  getActiveExams,
+} from './utils/exams';
+import { computeScheduleLayout } from './utils/overlap';
+import { exportExamsToPdf, exportScheduleToPdf } from './utils/pdfExport';
+import {
+  THEME_STORAGE_KEY,
+  exportScheduleJson,
+  parseImportedSchedule,
+} from './utils/storage';
+
+type ScheduleModalState = { mode: 'create' | 'edit' } | null;
+type ModuleModalState =
+  | { mode: 'create' }
+  | { mode: 'edit'; module: ModuleItem }
+  | null;
+
+export function App() {
+  const {
+    schedules,
+    activeSchedule,
+    selectSchedule,
+    createSchedule,
+    updateSchedule,
+    duplicateSchedule,
+    deleteSchedule,
+    importSchedule,
+    addModule,
+    updateModule,
+    toggleModule,
+    toggleAllModules,
+    deleteModule,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    moveEventToSlot,
+    addModuleExam,
+    updateModuleExam,
+    deleteModuleExam,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+  } = useSchedules();
+
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
+    } catch {
+      return false;
+    }
+  });
+  const [activeView, setActiveView] = useState<AppView>('timetable');
+  const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
+  const [quickPlace, setQuickPlace] = useState<QuickPlaceState>(null);
+
+  const [scheduleModal, setScheduleModal] = useState<ScheduleModalState>(null);
+  const [moduleModal, setModuleModal] = useState<ModuleModalState>(null);
+  const [eventModalDraft, setEventModalDraft] = useState<EventModalDraft | null>(
+    null
+  );
+  const [examModalDraft, setExamModalDraft] = useState<ExamModalDraft | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, darkMode ? 'dark' : 'light');
+    } catch {
+      // Ignore storage error
+    }
+  }, [darkMode]);
+
+  // Clear quickPlace if active schedule changes or quickPlace module no longer exists
+  useEffect(() => {
+    if (!quickPlace || !activeSchedule) return;
+    if (!activeSchedule.modules.some((m) => m.id === quickPlace.moduleId)) {
+      setQuickPlace(null);
+    }
+  }, [activeSchedule, quickPlace]);
+
+  // Global keyboard shortcuts (Esc, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (examModalDraft) {
+          setExamModalDraft(null);
+          return;
+        }
+        if (eventModalDraft) {
+          setEventModalDraft(null);
+          return;
+        }
+        if (moduleModal) {
+          setModuleModal(null);
+          return;
+        }
+        if (scheduleModal) {
+          setScheduleModal(null);
+          return;
+        }
+        if (quickPlace) {
+          setQuickPlace(null);
+          return;
+        }
+      }
+
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const isEditingText =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (isEditingText) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (canRedo) {
+            redo();
+            showToast('Redone');
+          }
+        } else if (canUndo) {
+          undo();
+          showToast('Undone');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    examModalDraft,
+    eventModalDraft,
+    moduleModal,
+    scheduleModal,
+    quickPlace,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    showToast,
+  ]);
+
+  const visibleEvents = useMemo(() => {
+    if (!activeSchedule) return [];
+    const moduleMap = new Map(activeSchedule.modules.map((m) => [m.id, m]));
+    return activeSchedule.events.filter((evt) => {
+      if (!evt.moduleId) return true;
+      return moduleMap.get(evt.moduleId)?.visible ?? false;
+    });
+  }, [activeSchedule]);
+
+  const layout = useMemo(
+    () => computeScheduleLayout(visibleEvents),
+    [visibleEvents]
+  );
+
+  const examSummary = useMemo(() => {
+    if (!activeSchedule) {
+      return { totalActiveExams: 0, sameDayCollisionCount: 0 };
+    }
+    const active = getActiveExams(activeSchedule);
+    const gaps = computeExamGaps(active);
+    return computeExamSummary(activeSchedule, active, gaps);
+  }, [activeSchedule]);
+
+  const quickPlaceModule = useMemo(() => {
+    if (!quickPlace || !activeSchedule) return null;
+    return (
+      activeSchedule.modules.find((m) => m.id === quickPlace.moduleId) ?? null
+    );
+  }, [quickPlace, activeSchedule]);
+
+  const handleChangeView = (view: AppView) => {
+    if (view === 'exams') {
+      setQuickPlace(null);
+    }
+    setActiveView(view);
+  };
+
+  const handleQuickDropInSlot = (day: DayOfWeek, slot: TimeSlot) => {
+    if (!quickPlace || !quickPlaceModule) return;
+    addEvent({
+      moduleId: quickPlaceModule.id,
+      title: quickPlaceModule.name,
+      kind: quickPlace.kind,
+      day,
+      startMinutes: slot.startMinutes,
+      endMinutes: slot.endMinutes,
+      slotId: slot.id,
+      location: quickPlace.defaultLocation,
+      notes: '',
+    });
+    if (!quickPlaceModule.visible) {
+      toggleModule(quickPlaceModule.id);
+    }
+    showToast(
+      `Added ${quickPlaceModule.shortCode || quickPlaceModule.name} (${EVENT_KIND_MAP[quickPlace.kind].label})`
+    );
+  };
+
+  const handleDropModuleInSlot = (
+    moduleId: string,
+    day: DayOfWeek,
+    slot: TimeSlot
+  ) => {
+    if (!activeSchedule) return;
+    const mod = activeSchedule.modules.find((m) => m.id === moduleId);
+    if (!mod) return;
+    addEvent({
+      moduleId: mod.id,
+      title: mod.name,
+      kind: 'lecture',
+      day,
+      startMinutes: slot.startMinutes,
+      endMinutes: slot.endMinutes,
+      slotId: slot.id,
+      location: '',
+      notes: '',
+    });
+    if (!mod.visible) {
+      toggleModule(mod.id);
+    }
+    showToast(`Dropped ${mod.shortCode || mod.name} into ${slot.label}`);
+  };
+
+  const handleMoveEventToSlot = (
+    eventId: string,
+    day: DayOfWeek,
+    slot: TimeSlot
+  ) => {
+    moveEventToSlot(eventId, day, slot);
+    showToast(`Moved event to ${slot.label}`);
+  };
+
+  const handleImportJson = async (file: File) => {
+    try {
+      const text = await file.text();
+      const imported = parseImportedSchedule(text);
+      importSchedule(imported);
+      showToast(`Imported "${imported.name}"`);
+    } catch {
+      showToast('Failed to import schedule JSON file');
+    }
+  };
+
+  const handleExportPdf = () => {
+    if (!activeSchedule) return;
+    if (activeView === 'exams') {
+      exportExamsToPdf(activeSchedule);
+      showToast('Exam overview PDF exported');
+    } else {
+      exportScheduleToPdf(activeSchedule);
+      showToast('Timetable PDF exported');
+    }
+  };
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      <Header
+        schedules={schedules}
+        activeSchedule={activeSchedule}
+        activeView={activeView}
+        activeExamCount={examSummary.totalActiveExams}
+        sameDayExamCollisions={examSummary.sameDayCollisionCount}
+        conflicts={layout.conflicts}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        darkMode={darkMode}
+        onChangeView={handleChangeView}
+        onToggleDarkMode={() => setDarkMode((d) => !d)}
+        onToggleSidebar={() => setSidebarOpenMobile((o) => !o)}
+        onSelectSchedule={(id) => {
+          setQuickPlace(null);
+          selectSchedule(id);
+        }}
+        onNewSchedule={() => setScheduleModal({ mode: 'create' })}
+        onEditSchedule={() => setScheduleModal({ mode: 'edit' })}
+        onDuplicateSchedule={() => {
+          if (!activeSchedule) return;
+          const dup = duplicateSchedule(activeSchedule.id);
+          if (dup) showToast(`Duplicated "${dup.name}"`);
+        }}
+        onDeleteSchedule={(id) => {
+          deleteSchedule(id);
+          showToast('Schedule deleted');
+        }}
+        onExportJson={() => {
+          if (activeSchedule) {
+            exportScheduleJson(activeSchedule);
+            showToast('Schedule backup downloaded');
+          }
+        }}
+        onImportJson={handleImportJson}
+        onUndo={() => {
+          undo();
+          showToast('Undone');
+        }}
+        onRedo={() => {
+          redo();
+          showToast('Redone');
+        }}
+        onAddCustomEvent={() => setEventModalDraft({ customMode: true })}
+        onAddExam={() => setExamModalDraft({})}
+        onExportPdf={handleExportPdf}
+        onSelectEvent={(evt) => setEventModalDraft({ event: evt })}
+      />
+
+      {activeSchedule ? (
+        <div className="flex flex-1 min-h-0 overflow-hidden">
+          <ModuleSidebar
+            schedule={activeSchedule}
+            activeView={activeView}
+            quickPlace={quickPlace}
+            isOpenMobile={sidebarOpenMobile}
+            onCloseMobile={() => setSidebarOpenMobile(false)}
+            onSetQuickPlace={setQuickPlace}
+            onToggleModule={toggleModule}
+            onToggleAllModules={toggleAllModules}
+            onAddModule={() => setModuleModal({ mode: 'create' })}
+            onEditModule={(mod) => setModuleModal({ mode: 'edit', module: mod })}
+            onDeleteModule={(id) => {
+              deleteModule(id);
+              showToast('Module deleted');
+            }}
+            onEditEvent={(evt) => setEventModalDraft({ event: evt })}
+          />
+
+          <main className="flex flex-1 flex-col min-w-0 min-h-0">
+            {activeView === 'timetable' ? (
+              <>
+                {quickPlace && quickPlaceModule && (
+                  <QuickPlaceBar
+                    quickPlace={quickPlace}
+                    module={quickPlaceModule}
+                    onChange={setQuickPlace}
+                    onExit={() => setQuickPlace(null)}
+                  />
+                )}
+
+                <TimetableGrid
+                  schedule={activeSchedule}
+                  layout={layout}
+                  visibleEvents={visibleEvents}
+                  quickPlace={quickPlace}
+                  darkMode={darkMode}
+                  onQuickDropInSlot={handleQuickDropInSlot}
+                  onClickEmptySlot={(day, slot) =>
+                    setEventModalDraft({
+                      day,
+                      slotId: slot.id,
+                      startMinutes: slot.startMinutes,
+                      endMinutes: slot.endMinutes,
+                      customMode: false,
+                    })
+                  }
+                  onClickEvent={(evt) => setEventModalDraft({ event: evt })}
+                  onDeleteEvent={(eventId) => {
+                    deleteEvent(eventId);
+                    showToast('Event removed');
+                  }}
+                  onDropModuleInSlot={handleDropModuleInSlot}
+                  onMoveEventToSlot={handleMoveEventToSlot}
+                  onEditTimeSlots={() => setScheduleModal({ mode: 'edit' })}
+                  onAddCustomEvent={() => setEventModalDraft({ customMode: true })}
+                />
+              </>
+            ) : (
+              <ExamOverview
+                schedule={activeSchedule}
+                darkMode={darkMode}
+                onAddExam={(defaultDate) => setExamModalDraft({ defaultDate })}
+                onEditExam={(mod, exam) =>
+                  setExamModalDraft({ moduleId: mod.id, exam })
+                }
+              />
+            )}
+          </main>
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 max-w-md shadow-xs">
+            <CalendarPlus className="mx-auto h-9 w-9 text-slate-400 mb-3" />
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              No Schedules Yet
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Create your first semester schedule and configure your university time slots.
+            </p>
+            <button
+              type="button"
+              onClick={() => setScheduleModal({ mode: 'create' })}
+              className="mt-4 rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900"
+            >
+              Create Schedule
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modals */}
+      {scheduleModal && (
+        <ScheduleWizardModal
+          mode={scheduleModal.mode}
+          initialSchedule={
+            scheduleModal.mode === 'edit' ? activeSchedule ?? undefined : undefined
+          }
+          onSubmit={(data) => {
+            if (scheduleModal.mode === 'create') {
+              const created = createSchedule(data);
+              setQuickPlace(null);
+              showToast(`Created "${created.name}"`);
+            } else if (activeSchedule) {
+              updateSchedule(activeSchedule.id, data);
+              showToast('Schedule updated');
+            }
+            setScheduleModal(null);
+          }}
+          onClose={() => setScheduleModal(null)}
+        />
+      )}
+
+      {moduleModal && activeSchedule && (
+        <ModuleModal
+          mode={moduleModal.mode}
+          initialModule={
+            moduleModal.mode === 'edit' ? moduleModal.module : undefined
+          }
+          moduleEvents={
+            moduleModal.mode === 'edit'
+              ? activeSchedule.events.filter(
+                  (e) => e.moduleId === moduleModal.module.id
+                )
+              : []
+          }
+          onSubmit={(data) => {
+            if (moduleModal.mode === 'create') {
+              const created = addModule(data);
+              if (activeView === 'timetable') {
+                setQuickPlace({
+                  moduleId: created.id,
+                  kind: 'lecture',
+                  defaultLocation: '',
+                });
+                showToast(`Added "${created.name}" — click slots to place!`);
+              } else {
+                showToast(`Added "${created.name}"`);
+              }
+            } else {
+              updateModule(moduleModal.module.id, data);
+              showToast('Module updated');
+            }
+            setModuleModal(null);
+          }}
+          onEditEvent={(evt) => {
+            setModuleModal(null);
+            setEventModalDraft({ event: evt });
+          }}
+          onDeleteEvent={(eventId) => {
+            deleteEvent(eventId);
+            showToast('Session removed');
+          }}
+          onClose={() => setModuleModal(null)}
+        />
+      )}
+
+      {eventModalDraft && activeSchedule && (
+        <EventModal
+          schedule={activeSchedule}
+          draft={eventModalDraft}
+          onSave={(data) => {
+            if (eventModalDraft.event) {
+              updateEvent(eventModalDraft.event.id, data);
+              showToast('Event updated');
+            } else {
+              addEvent(data);
+              showToast('Event added');
+            }
+            setEventModalDraft(null);
+          }}
+          onDelete={(eventId) => {
+            deleteEvent(eventId);
+            setEventModalDraft(null);
+            showToast('Event deleted');
+          }}
+          onAddModuleExam={(modId, exam) => {
+            addModuleExam(modId, exam);
+            showToast('Exam date added');
+          }}
+          onDeleteModuleExam={(modId, examId) => {
+            deleteModuleExam(modId, examId);
+            showToast('Exam date removed');
+          }}
+          onClose={() => setEventModalDraft(null)}
+        />
+      )}
+
+      {examModalDraft && activeSchedule && (
+        <ExamModal
+          schedule={activeSchedule}
+          draft={examModalDraft}
+          onSave={(targetModuleId, data, originalModuleId, examId) => {
+            if (examId && originalModuleId) {
+              updateModuleExam(originalModuleId, examId, data, targetModuleId);
+              showToast('Exam updated');
+            } else {
+              addModuleExam(targetModuleId, data);
+              showToast('Exam added');
+            }
+            setExamModalDraft(null);
+          }}
+          onDelete={(modId, examId) => {
+            deleteModuleExam(modId, examId);
+            setExamModalDraft(null);
+            showToast('Exam deleted');
+          }}
+          onClose={() => setExamModalDraft(null)}
+        />
+      )}
+
+      {/* Subtle Toast */}
+      {toast && (
+        <div className="pointer-events-none fixed bottom-4 right-4 z-50 rounded-xl bg-slate-900 dark:bg-slate-100 px-3.5 py-2 text-xs font-medium text-white dark:text-slate-900 shadow-lg">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
