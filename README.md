@@ -9,7 +9,10 @@ A fast, local-first, minimal semester schedule planner for school and university
 - **Manual / Custom-Time Events**: Add events at arbitrary start/end times outside regular university slots.
 - **Color-Coded Toggleable Modules**: Group sessions under modules with distinct colors and toggle each module on or off with a checkbox.
 - **Overlap Detection & Highlighting**: Automatically splits colliding events side-by-side, highlights them with a conflict badge and stripe pattern, and lists overlaps in the header popover.
+- **Schedule Optimizer / Conflict Resolver**: Uses an exact Branch-and-Bound solver to pick the maximum conflict-free set of modules (maximizing module count or ECTS credits), supports pinning mandatory modules, and shows exact conflict reasons for excluded modules.
 - **Exam Dates & Calendar Overview**: Add one or more exam dates per module (Midterm, Final, Oral, Retake), switch between **Timetable** and **Exams** via the header slide switch, and view a monthly exam calendar + chronological prep timeline showing exact preparation days between exams for active modules.
+- **Portable File Storage (`schedulus-data.json`)**: Automatically syncs all schedules to `schedulus-data.json` on disk (while preserving and migrating existing `localStorage` schedules) so you can copy your schedules via USB or file transfer, plus manual workspace export/import.
+- **Portable Single-File Executable**: Build a standalone executable (`release/schedulus`) with embedded frontend + local server that requires no Node installation on colleagues' machines.
 - **Vector PDF Export**: Export a crisp A4 landscape timetable PDF or Exam Overview PDF with active modules legend and conflict/prep indicators.
 
 ## Development
@@ -20,7 +23,8 @@ npm run dev
 ```
 
 ## Scripts
-- `npm run dev` — Start local development server
+- `npm run dev` — Start local development server (with `schedulus-data.json` file persistence)
 - `npm run typecheck` — Run TypeScript type checking
 - `npm run test` — Run unit tests (Vitest)
 - `npm run build` — Build production bundle
+- `npm run build:exe` — Build standalone portable executable in `release/`

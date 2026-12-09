@@ -9,6 +9,7 @@ import { TimetableGrid } from './components/TimetableGrid';
 import { EventModal, type EventModalDraft } from './components/modals/EventModal';
 import { ExamModal, type ExamModalDraft } from './components/modals/ExamModal';
 import { ModuleModal } from './components/modals/ModuleModal';
+import { OptimizerModal } from './components/modals/OptimizerModal';
 import { ScheduleWizardModal } from './components/modals/ScheduleWizardModal';
 import { useSchedules } from './hooks/useSchedules';
 import type {
@@ -23,12 +24,14 @@ import {
   computeExamSummary,
   getActiveExams,
 } from './utils/exams';
+import type { OptimizerScope } from './utils/optimizer';
 import { computeScheduleLayout } from './utils/overlap';
 import { exportExamsToPdf, exportScheduleToPdf } from './utils/pdfExport';
 import {
   THEME_STORAGE_KEY,
   exportScheduleJson,
-  parseImportedSchedule,
+  exportWorkspaceJson,
+  parseImportedData,
 } from './utils/storage';
 
 type ScheduleModalState = { mode: 'create' | 'edit' } | null;
@@ -41,16 +44,21 @@ export function App() {
   const {
     schedules,
     activeSchedule,
+    activeScheduleId,
+    storageInfo,
+    dismissMigratedNotice,
     selectSchedule,
     createSchedule,
     updateSchedule,
     duplicateSchedule,
     deleteSchedule,
     importSchedule,
+    importWorkspaceMerge,
     addModule,
     updateModule,
     toggleModule,
     toggleAllModules,
+    setModuleVisibilities,
     deleteModule,
     addEvent,
     updateEvent,
@@ -82,11 +90,19 @@ export function App() {
     null
   );
   const [examModalDraft, setExamModalDraft] = useState<ExamModalDraft | null>(null);
+  const [optimizerScope, setOptimizerScope] = useState<OptimizerScope | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
   }, []);
+
+  useEffect(() => {
+    if (storageInfo.migratedNotice) {
+      showToast('Saved your existing schedule(s) to schedulus-data.json');
+      dismissMigratedNotice();
+    }
+  }, [storageInfo.migratedNotice, dismissMigratedNotice, showToast]);
 
   useEffect(() => {
     if (!toast) return;
@@ -115,6 +131,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (optimizerScope) {
+          setOptimizerScope(null);
+          return;
+        }
         if (examModalDraft) {
           setExamModalDraft(null);
           return;
@@ -158,6 +178,7 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    optimizerScope,
     examModalDraft,
     eventModalDraft,
     moduleModal,
@@ -265,9 +286,14 @@ export function App() {
   const handleImportJson = async (file: File) => {
     try {
       const text = await file.text();
-      const imported = parseImportedSchedule(text);
-      importSchedule(imported);
-      showToast(`Imported "${imported.name}"`);
+      const parsed = parseImportedData(text);
+      if (parsed.kind === 'workspace') {
+        const count = importWorkspaceMerge(parsed.state);
+        showToast(`Imported ${count} schedule${count === 1 ? '' : 's'}`);
+      } else {
+        importSchedule(parsed.schedule);
+        showToast(`Imported "${parsed.schedule.name}"`);
+      }
     } catch {
       showToast('Failed to import schedule JSON file');
     }
@@ -293,6 +319,7 @@ export function App() {
         activeExamCount={examSummary.totalActiveExams}
         sameDayExamCollisions={examSummary.sameDayCollisionCount}
         conflicts={layout.conflicts}
+        storageInfo={storageInfo}
         canUndo={canUndo}
         canRedo={canRedo}
         darkMode={darkMode}
@@ -320,6 +347,10 @@ export function App() {
             showToast('Schedule backup downloaded');
           }
         }}
+        onExportWorkspace={() => {
+          exportWorkspaceJson({ schedules, activeScheduleId });
+          showToast('Exported all schedules to schedulus-data.json');
+        }}
         onImportJson={handleImportJson}
         onUndo={() => {
           undo();
@@ -329,6 +360,8 @@ export function App() {
           redo();
           showToast('Redone');
         }}
+        onOptimize={() => setOptimizerScope('all')}
+        onAutoResolveConflicts={() => setOptimizerScope('active-only')}
         onAddCustomEvent={() => setEventModalDraft({ customMode: true })}
         onAddExam={() => setExamModalDraft({})}
         onExportPdf={handleExportPdf}
@@ -544,6 +577,21 @@ export function App() {
             showToast('Exam deleted');
           }}
           onClose={() => setExamModalDraft(null)}
+        />
+      )}
+
+      {optimizerScope && activeSchedule && (
+        <OptimizerModal
+          schedule={activeSchedule}
+          initialScope={optimizerScope}
+          onApply={(visibleIds) => {
+            setModuleVisibilities(visibleIds);
+            setOptimizerScope(null);
+            showToast(
+              `Applied optimal plan (${visibleIds.size} module${visibleIds.size === 1 ? '' : 's'})`
+            );
+          }}
+          onClose={() => setOptimizerScope(null)}
         />
       )}
 

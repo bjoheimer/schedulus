@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSampleSchedules } from '../constants/sampleData';
 import type {
   DayOfWeek,
@@ -11,7 +11,15 @@ import type {
   TimeSlot,
 } from '../types/schedule';
 import { createId } from '../utils/id';
-import { loadAppState, saveAppState, type PersistedAppState } from '../utils/storage';
+import {
+  FILE_SYNCED_KEY,
+  type PersistedAppState,
+  fetchPortableFile,
+  loadAppState,
+  mergePersistedStates,
+  saveAppState,
+  savePortableFile,
+} from '../utils/storage';
 
 const MAX_HISTORY = 30;
 
@@ -56,9 +64,14 @@ interface HistoryState {
   future: PersistedAppState[];
 }
 
-function getInitialAppState(): PersistedAppState {
-  const saved = loadAppState();
-  if (saved) return saved;
+export interface StorageInfo {
+  mode: 'file' | 'browser';
+  filePath: string | null;
+  hydrated: boolean;
+  migratedNotice: boolean;
+}
+
+function getDefaultAppState(): PersistedAppState {
   const defaults = createSampleSchedules();
   return {
     schedules: defaults,
@@ -66,21 +79,162 @@ function getInitialAppState(): PersistedAppState {
   };
 }
 
-function getInitialHistory(): HistoryState {
-  return {
-    past: [],
-    present: getInitialAppState(),
-    future: [],
-  };
-}
-
 export function useSchedules() {
-  const [history, setHistory] = useState<HistoryState>(getInitialHistory);
+  const initialLocalRef = useRef<PersistedAppState | null>(null);
+  if (initialLocalRef.current === null) {
+    initialLocalRef.current = loadAppState();
+  }
+
+  const [history, setHistory] = useState<HistoryState>(() => ({
+    past: [],
+    present: initialLocalRef.current ?? getDefaultAppState(),
+    future: [],
+  }));
   const state = history.present;
 
+  const [storageInfo, setStorageInfo] = useState<StorageInfo>({
+    mode: 'browser',
+    filePath: null,
+    hydrated: false,
+    migratedNotice: false,
+  });
+
+  const latestStateRef = useRef<PersistedAppState>(state);
+  latestStateRef.current = state;
+
+  const skipNextFileWriteRef = useRef(false);
+  const pendingFileSaveRef = useRef(false);
+
+  // Hydrate from portable file storage (/api/data) on mount with zero-loss migration
+  useEffect(() => {
+    let cancelled = false;
+
+    async function hydrateFromFile() {
+      const res = await fetchPortableFile();
+      if (cancelled) return;
+
+      if (!res.connected) {
+        setStorageInfo({
+          mode: 'browser',
+          filePath: null,
+          hydrated: true,
+          migratedNotice: false,
+        });
+        return;
+      }
+
+      const localSnapshot = initialLocalRef.current;
+      let alreadySynced = false;
+      try {
+        alreadySynced = localStorage.getItem(FILE_SYNCED_KEY) === '1';
+      } catch {
+        alreadySynced = false;
+      }
+
+      if (!res.exists || !res.data) {
+        // File does not exist yet: persist current state (preserving user's localStorage!)
+        const saveRes = await savePortableFile(latestStateRef.current);
+        if (cancelled) return;
+        if (saveRes.ok) {
+          try {
+            localStorage.setItem(FILE_SYNCED_KEY, '1');
+          } catch {
+            // Ignore
+          }
+        }
+        setStorageInfo({
+          mode: 'file',
+          filePath: saveRes.filePath ?? res.filePath,
+          hydrated: true,
+          migratedNotice: Boolean(localSnapshot),
+        });
+        return;
+      }
+
+      if (!alreadySynced && localSnapshot) {
+        // First time syncing while both localStorage and file exist -> non-destructive union merge
+        const merged = mergePersistedStates(localSnapshot, res.data);
+        skipNextFileWriteRef.current = true;
+        setHistory((h) => ({ ...h, present: merged }));
+        await savePortableFile(merged);
+        if (cancelled) return;
+        try {
+          localStorage.setItem(FILE_SYNCED_KEY, '1');
+        } catch {
+          // Ignore
+        }
+        setStorageInfo({
+          mode: 'file',
+          filePath: res.filePath,
+          hydrated: true,
+          migratedNotice: true,
+        });
+        return;
+      }
+
+      // Portable file is authoritative
+      skipNextFileWriteRef.current = true;
+      setHistory((h) => ({ ...h, present: res.data! }));
+      try {
+        localStorage.setItem(FILE_SYNCED_KEY, '1');
+      } catch {
+        // Ignore
+      }
+      setStorageInfo({
+        mode: 'file',
+        filePath: res.filePath,
+        hydrated: true,
+        migratedNotice: false,
+      });
+    }
+
+    hydrateFromFile();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Mirror to localStorage immediately, and write to portable file when hydrated
   useEffect(() => {
     saveAppState(state);
-  }, [state]);
+
+    if (storageInfo.mode !== 'file' || !storageInfo.hydrated) {
+      return;
+    }
+
+    if (skipNextFileWriteRef.current) {
+      skipNextFileWriteRef.current = false;
+      return;
+    }
+
+    pendingFileSaveRef.current = true;
+    const timer = window.setTimeout(() => {
+      pendingFileSaveRef.current = false;
+      void savePortableFile(latestStateRef.current);
+    }, 150);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [state, storageInfo.mode, storageInfo.hydrated]);
+
+  // Flush any pending file write if user closes/refreshes tab immediately after an edit
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (pendingFileSaveRef.current && storageInfo.mode === 'file') {
+        pendingFileSaveRef.current = false;
+        void savePortableFile(latestStateRef.current, true);
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [storageInfo.mode]);
+
+  const dismissMigratedNotice = useCallback(() => {
+    setStorageInfo((prev) =>
+      prev.migratedNotice ? { ...prev, migratedNotice: false } : prev
+    );
+  }, []);
 
   const commit = useCallback(
     (updater: (prev: PersistedAppState) => PersistedAppState, recordHistory = true) => {
@@ -541,6 +695,52 @@ export function useSchedules() {
     [updateActiveSchedule]
   );
 
+  const setModuleVisibilities = useCallback(
+    (visibleModuleIds: Set<string>) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        modules: s.modules.map((m) => ({
+          ...m,
+          visible: visibleModuleIds.has(m.id),
+        })),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
+  const importWorkspaceMerge = useCallback(
+    (imported: PersistedAppState): number => {
+      let addedCount = 0;
+      commit((prev) => {
+        const existingIds = new Set(prev.schedules.map((s) => s.id));
+        const now = new Date().toISOString();
+        const additions: Schedule[] = [];
+
+        for (const s of imported.schedules) {
+          if (existingIds.has(s.id)) {
+            additions.push({
+              ...s,
+              id: createId('sched'),
+              name: `${s.name} (Imported)`,
+              updatedAt: now,
+            });
+          } else {
+            additions.push(s);
+          }
+          addedCount += 1;
+        }
+
+        if (additions.length === 0) return prev;
+        return {
+          schedules: [...prev.schedules, ...additions],
+          activeScheduleId: additions[0].id,
+        };
+      });
+      return addedCount;
+    },
+    [commit]
+  );
+
   const undo = useCallback(() => {
     setHistory((h) => {
       if (h.past.length === 0) return h;
@@ -569,16 +769,20 @@ export function useSchedules() {
     schedules: state.schedules,
     activeSchedule,
     activeScheduleId: state.activeScheduleId,
+    storageInfo,
+    dismissMigratedNotice,
     selectSchedule,
     createSchedule,
     updateSchedule,
     duplicateSchedule,
     deleteSchedule,
     importSchedule,
+    importWorkspaceMerge,
     addModule,
     updateModule,
     toggleModule,
     toggleAllModules,
+    setModuleVisibilities,
     deleteModule,
     addEvent,
     updateEvent,

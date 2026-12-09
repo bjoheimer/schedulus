@@ -9,17 +9,21 @@ import {
   Copy,
   Download,
   FileDown,
+  FolderSync,
   GraduationCap,
+  HardDrive,
   Moon,
   PanelLeft,
   Plus,
   Redo2,
   Settings2,
+  Sparkles,
   Sun,
   Trash2,
   Undo2,
   Upload,
 } from 'lucide-react';
+import type { StorageInfo } from '../hooks/useSchedules';
 import type { AppView, ModuleItem, Schedule, ScheduleEvent } from '../types/schedule';
 import type { ConflictPair } from '../utils/overlap';
 import { ConflictPopover } from './modals/ConflictPopover';
@@ -31,6 +35,7 @@ interface HeaderProps {
   activeExamCount: number;
   sameDayExamCollisions: number;
   conflicts: ConflictPair[];
+  storageInfo: StorageInfo;
   canUndo: boolean;
   canRedo: boolean;
   darkMode: boolean;
@@ -43,9 +48,12 @@ interface HeaderProps {
   onDuplicateSchedule: () => void;
   onDeleteSchedule: (id: string) => void;
   onExportJson: () => void;
+  onExportWorkspace: () => void;
   onImportJson: (file: File) => void;
   onUndo: () => void;
   onRedo: () => void;
+  onOptimize: () => void;
+  onAutoResolveConflicts: () => void;
   onAddCustomEvent: () => void;
   onAddExam: () => void;
   onExportPdf: () => void;
@@ -59,6 +67,7 @@ export function Header({
   activeExamCount,
   sameDayExamCollisions,
   conflicts,
+  storageInfo,
   canUndo,
   canRedo,
   darkMode,
@@ -71,9 +80,12 @@ export function Header({
   onDuplicateSchedule,
   onDeleteSchedule,
   onExportJson,
+  onExportWorkspace,
   onImportJson,
   onUndo,
   onRedo,
+  onOptimize,
+  onAutoResolveConflicts,
   onAddCustomEvent,
   onAddExam,
   onExportPdf,
@@ -245,18 +257,54 @@ export function Header({
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                       >
                         <Download className="h-3.5 w-3.5" />
-                        Backup Schedule (.json)
+                        Export Current (.schedulus.json)
                       </button>
                     </>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      onExportWorkspace();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <FolderSync className="h-3.5 w-3.5" />
+                    Export All (schedulus-data.json)
+                  </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     <Upload className="h-3.5 w-3.5" />
-                    Import Schedule (.json)
+                    Import / Merge File (.json)
                   </button>
+                </div>
+
+                {/* Portable Storage Status */}
+                <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-3 py-2 rounded-b-xl">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span
+                      className={`h-2 w-2 rounded-full shrink-0 ${
+                        storageInfo.mode === 'file' ? 'bg-emerald-500' : 'bg-amber-400'
+                      }`}
+                    />
+                    <HardDrive className="h-3 w-3 shrink-0" />
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                      {storageInfo.mode === 'file'
+                        ? 'Portable file: schedulus-data.json'
+                        : 'Browser storage only'}
+                    </span>
+                  </div>
+                  {storageInfo.filePath && (
+                    <div
+                      title={storageInfo.filePath}
+                      className="mt-0.5 truncate pl-3.5 text-[10px] text-slate-400"
+                    >
+                      {storageInfo.filePath}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -357,6 +405,7 @@ export function Header({
                       conflicts={conflicts}
                       modules={modules}
                       onSelectEvent={onSelectEvent}
+                      onAutoResolve={onAutoResolveConflicts}
                       onClose={() => setConflictsOpen(false)}
                     />
                   )}
@@ -397,9 +446,19 @@ export function Header({
                 <>
                   <button
                     type="button"
+                    onClick={onOptimize}
+                    title="Find conflict-free combination with maximum modules"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/40 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/70 transition-colors"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Optimize</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={onEditSchedule}
                     title="Configure university time slots"
-                    className="hidden lg:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                    className="hidden xl:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
                   >
                     <Clock className="h-3.5 w-3.5 text-slate-500" />
                     <span>Slots</span>

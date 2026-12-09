@@ -1,4 +1,4 @@
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Sparkles, X } from 'lucide-react';
 import { DAYS_OF_WEEK, MODULE_COLORS } from '../../constants/colors';
 import type { ModuleItem, ScheduleEvent } from '../../types/schedule';
 import type { ConflictPair } from '../../utils/overlap';
@@ -8,6 +8,7 @@ interface ConflictPopoverProps {
   conflicts: ConflictPair[];
   modules: ModuleItem[];
   onSelectEvent: (evt: ScheduleEvent) => void;
+  onAutoResolve: () => void;
   onClose: () => void;
 }
 
@@ -15,6 +16,7 @@ export function ConflictPopover({
   conflicts,
   modules,
   onSelectEvent,
+  onAutoResolve,
   onClose,
 }: ConflictPopoverProps) {
   const moduleMap = new Map(modules.map((m) => [m.id, m]));
@@ -103,8 +105,19 @@ export function ConflictPopover({
           );
         })}
       </div>
-      <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 px-4 py-2 text-[11px] text-slate-500 dark:text-slate-400 rounded-b-xl">
-        Tip: Click an event to move it, or untick a module in the sidebar to compare plans.
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 px-4 py-2.5 text-[11px] text-slate-500 dark:text-slate-400 rounded-b-xl">
+        <span>Click an event to move it</span>
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onAutoResolve();
+          }}
+          className="inline-flex items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200"
+        >
+          <Sparkles className="h-3 w-3" />
+          Auto-resolve
+        </button>
       </div>
     </div>
   );

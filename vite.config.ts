@@ -1,7 +1,27 @@
-import { defineConfig } from 'vite';
+import path from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { attachDataApiMiddleware } from './server/fileStore.mjs';
+
+function schedulusFileStoragePlugin(): Plugin {
+  return {
+    name: 'schedulus-file-storage',
+    configureServer(server) {
+      const dataFilePath =
+        process.env.SCHEDULUS_DATA_FILE ||
+        path.resolve(process.cwd(), 'schedulus-data.json');
+
+      server.middlewares.use((req, res, next) => {
+        if (attachDataApiMiddleware(req, res, dataFilePath)) {
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), schedulusFileStoragePlugin()],
 });
