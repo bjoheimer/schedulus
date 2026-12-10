@@ -43,6 +43,7 @@ export function normalizeSchedule(schedule: Schedule): Schedule {
     ...schedule,
     modules: schedule.modules.map((m) => ({
       ...m,
+      description: typeof m.description === 'string' ? m.description : undefined,
       exams: Array.isArray(m.exams) ? m.exams : [],
     })),
   };

@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import {
   Check,
+  FileText,
   GraduationCap,
   GripVertical,
   MousePointerClick,
@@ -48,6 +50,22 @@ export function ModuleSidebar({
   onDeleteModule,
   onEditEvent,
 }: ModuleSidebarProps) {
+  const [expandedDescIds, setExpandedDescIds] = useState<Set<string>>(
+    () => new Set()
+  );
+
+  const toggleDescription = (moduleId: string) => {
+    setExpandedDescIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(moduleId)) {
+        next.delete(moduleId);
+      } else {
+        next.add(moduleId);
+      }
+      return next;
+    });
+  };
+
   const moduleMap = new Map(schedule.modules.map((m) => [m.id, m]));
   const visibleEvents = schedule.events.filter((e) => {
     if (!e.moduleId) return true;
@@ -241,14 +259,44 @@ export function ModuleSidebar({
                     <span>{summarizeModuleEvents(mod.id)}</span>
                     {mod.credits !== undefined && <span>· {mod.credits} cr</span>}
                   </div>
-                  {modExams.length > 0 && (
-                    <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                      <GraduationCap className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />
-                      <span>
-                        {modExams.length === 1
-                          ? formatReadableDate(modExams[0].date)
-                          : `${modExams.length} exams (${formatReadableDate(modExams[0].date)}…)`}
-                      </span>
+                  {(modExams.length > 0 || mod.description) && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                      {modExams.length > 0 && (
+                        <span className="inline-flex items-center gap-1">
+                          <GraduationCap className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />
+                          <span>
+                            {modExams.length === 1
+                              ? formatReadableDate(modExams[0].date)
+                              : `${modExams.length} exams (${formatReadableDate(modExams[0].date)}…)`}
+                          </span>
+                        </span>
+                      )}
+                      {mod.description && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleDescription(mod.id);
+                          }}
+                          title="Show module description & exam formalities"
+                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors ${
+                            expandedDescIds.has(mod.id)
+                              ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          <FileText className="h-2.5 w-2.5" />
+                          <span>Notes</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {mod.description && expandedDescIds.has(mod.id) && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-1.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/50 p-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap max-h-36 overflow-y-auto cursor-text"
+                    >
+                      {mod.description}
                     </div>
                   )}
                   {isQuickActive && (

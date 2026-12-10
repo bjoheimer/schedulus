@@ -50,11 +50,19 @@ describe('portable storage and migration helpers', () => {
       expect(parsedWs.state.activeScheduleId).toBe(s2.id);
     }
 
-    const singleRaw = JSON.stringify(s1);
+    const singleRaw = JSON.stringify({
+      ...s1,
+      modules: s1.modules.map((m, i) =>
+        i === 0 ? { ...m, description: 'Oral exam by appointment.' } : m
+      ),
+    });
     const parsedSingle = parseImportedData(singleRaw);
     expect(parsedSingle.kind).toBe('single');
     if (parsedSingle.kind === 'single') {
       expect(parsedSingle.schedule.name).toContain('(Imported)');
+      expect(parsedSingle.schedule.modules[0].description).toBe(
+        'Oral exam by appointment.'
+      );
     }
   });
 });

@@ -48,6 +48,7 @@ export interface ModuleItem {
   color: ModuleColorId;
   visible: boolean;
   credits?: number;
+  description?: string;
   exams?: ExamEntry[];
 }
 

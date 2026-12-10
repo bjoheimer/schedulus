@@ -431,9 +431,14 @@ export function App() {
               <ExamOverview
                 schedule={activeSchedule}
                 darkMode={darkMode}
-                onAddExam={(defaultDate) => setExamModalDraft({ defaultDate })}
+                onAddExam={(defaultDate, moduleId) =>
+                  setExamModalDraft({ defaultDate, moduleId })
+                }
                 onEditExam={(mod, exam) =>
                   setExamModalDraft({ moduleId: mod.id, exam })
+                }
+                onEditModule={(mod) =>
+                  setModuleModal({ mode: 'edit', module: mod })
                 }
               />
             )}

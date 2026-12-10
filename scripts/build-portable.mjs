@@ -274,12 +274,13 @@ execFileSync(process.execPath, ['--experimental-sea-config', seaConfigPath], {
 
 const exeName = process.platform === 'win32' ? 'schedulus.exe' : 'schedulus';
 const targetExePath = path.join(releaseDir, exeName);
+const stagedExePath = path.join(buildTmpDir, exeName);
 
-fs.copyFileSync(process.execPath, targetExePath);
+fs.copyFileSync(process.execPath, stagedExePath);
 
 if (process.platform === 'darwin') {
   try {
-    execFileSync('codesign', ['--remove-signature', targetExePath], {
+    execFileSync('codesign', ['--remove-signature', stagedExePath], {
       stdio: 'inherit',
     });
   } catch {
@@ -290,7 +291,7 @@ if (process.platform === 'darwin') {
 const postjectCli = path.join(rootDir, 'node_modules', 'postject', 'dist', 'cli.js');
 const postjectArgs = [
   postjectCli,
-  targetExePath,
+  stagedExePath,
   'NODE_SEA_BLOB',
   blobPath,
   '--sentinel-fuse',
@@ -304,16 +305,18 @@ console.log('Injecting SEA blob into portable executable...');
 execFileSync(process.execPath, postjectArgs, { stdio: 'inherit' });
 
 if (process.platform !== 'win32') {
-  fs.chmodSync(targetExePath, 0o755);
+  fs.chmodSync(stagedExePath, 0o755);
 }
 
 if (process.platform === 'darwin') {
   try {
-    execFileSync('codesign', ['--sign', '-', targetExePath], { stdio: 'inherit' });
+    execFileSync('codesign', ['--sign', '-', stagedExePath], { stdio: 'inherit' });
   } catch {
     // Non-fatal
   }
 }
+
+fs.renameSync(stagedExePath, targetExePath);
 
 fs.rmSync(buildTmpDir, { recursive: true, force: true });
 

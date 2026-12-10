@@ -42,6 +42,7 @@ export interface ModuleInput {
   shortCode: string;
   color: ModuleColorId;
   credits?: number;
+  description?: string;
   exams?: ExamEntry[];
 }
 
@@ -421,6 +422,7 @@ export function useSchedules() {
         color: input.color,
         visible: true,
         credits: input.credits,
+        description: input.description?.trim() || undefined,
         exams: input.exams ?? [],
       };
       updateActiveSchedule((s) => ({
@@ -452,6 +454,10 @@ export function useSchedules() {
                     patch.shortCode !== undefined
                       ? patch.shortCode.trim()
                       : m.shortCode,
+                  description:
+                    patch.description !== undefined
+                      ? patch.description.trim() || undefined
+                      : m.description,
                 }
               : m
           ),

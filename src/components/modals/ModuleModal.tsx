@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { GraduationCap, Plus, Trash2, X } from 'lucide-react';
+import { FileText, GraduationCap, Plus, Trash2, X } from 'lucide-react';
 import {
   DAYS_OF_WEEK,
   EVENT_KIND_MAP,
@@ -24,6 +24,7 @@ interface ModuleModalProps {
     shortCode: string;
     color: ModuleColorId;
     credits?: number;
+    description?: string;
     exams: ExamEntry[];
   }) => void;
   onEditEvent?: (evt: ScheduleEvent) => void;
@@ -53,6 +54,9 @@ export function ModuleModal({
   );
   const [color, setColor] = useState<ModuleColorId>(
     mode === 'edit' && initialModule ? initialModule.color : 'indigo'
+  );
+  const [description, setDescription] = useState(
+    mode === 'edit' && initialModule?.description ? initialModule.description : ''
   );
   const [exams, setExams] = useState<ExamEntry[]>(
     mode === 'edit' && initialModule?.exams
@@ -122,6 +126,7 @@ export function ModuleModal({
         parsedCredits !== undefined && !Number.isNaN(parsedCredits)
           ? parsedCredits
           : undefined,
+      description: description.trim() || undefined,
       exams: cleanedExams,
     });
   };
@@ -218,6 +223,21 @@ export function ModuleModal({
                 );
               })}
             </div>
+          </div>
+
+          {/* Description & Exam Formalities */}
+          <div>
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <FileText className="h-3.5 w-3.5 text-slate-400" />
+              <span>Description & Exam Formalities (optional)</span>
+            </label>
+            <textarea
+              rows={4}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Paste course contents, prerequisites, or exam formalities (e.g. oral exam by appointment, portfolio, written 90 min)..."
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-slate-900 dark:focus:border-slate-400 focus:outline-none resize-y"
+            />
           </div>
 
           {/* Exam Dates Section */}

@@ -580,6 +580,17 @@ export function EventModal({
             </div>
           )}
 
+          {selectedModule?.description && (
+            <details className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-200 select-none">
+                Module description & exam formalities
+              </summary>
+              <div className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap max-h-40 overflow-y-auto">
+                {selectedModule.description}
+              </div>
+            </details>
+          )}
+
           {error && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
               {error}

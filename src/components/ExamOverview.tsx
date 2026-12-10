@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  FileText,
   GraduationCap,
   MapPin,
   Plus,
@@ -29,8 +30,9 @@ import {
 interface ExamOverviewProps {
   schedule: Schedule;
   darkMode: boolean;
-  onAddExam: (defaultDate?: string) => void;
+  onAddExam: (defaultDate?: string, moduleId?: string) => void;
   onEditExam: (module: ModuleItem, exam: ExamEntry) => void;
+  onEditModule?: (module: ModuleItem) => void;
 }
 
 interface PrepDayBadge {
@@ -76,8 +78,16 @@ export function ExamOverview({
   darkMode,
   onAddExam,
   onEditExam,
+  onEditModule,
 }: ExamOverviewProps) {
   const activeExams = useMemo(() => getActiveExams(schedule), [schedule]);
+  const activeModulesWithoutExam = useMemo(
+    () =>
+      schedule.modules.filter(
+        (m) => m.visible && (m.exams?.length ?? 0) === 0
+      ),
+    [schedule.modules]
+  );
   const gaps = useMemo(() => computeExamGaps(activeExams), [activeExams]);
   const summary = useMemo(
     () => computeExamSummary(schedule, activeExams, gaps),
@@ -229,34 +239,101 @@ export function ExamOverview({
 
         {/* Empty State Banners */}
         {activeExams.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center shadow-2xs">
-            <GraduationCap className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600 mb-3" />
-            {summary.totalHiddenExams > 0 ? (
-              <>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  All {summary.totalHiddenExams} exam{summary.totalHiddenExams === 1 ? '' : 's'} belong to unchecked modules
-                </h3>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  Tick one or more modules in the left sidebar to display their exam dates and preparation intervals here.
-                </p>
-              </>
-            ) : (
-              <>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  No Exam Dates Scheduled Yet
-                </h3>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  Add exam dates to your modules to visualize your exam calendar and the preparation days between each exam.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onAddExam()}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add First Exam
-                </button>
-              </>
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center shadow-2xs">
+              <GraduationCap className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600 mb-3" />
+              {summary.totalHiddenExams > 0 ? (
+                <>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    All {summary.totalHiddenExams} exam{summary.totalHiddenExams === 1 ? '' : 's'} belong to unchecked modules
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                    Tick one or more modules in the left sidebar to display their exam dates and preparation intervals here.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    No Exam Dates Scheduled Yet
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                    Add exam dates to your modules to visualize your exam calendar and the preparation days between each exam.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onAddExam()}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add First Exam
+                  </button>
+                </>
+              )}
+            </div>
+
+            {activeModulesWithoutExam.length > 0 && (
+              <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-slate-500" />
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Modules Without Exam Date ({activeModulesWithoutExam.length})
+                    </h2>
+                  </div>
+                </div>
+                <div className="p-3.5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {activeModulesWithoutExam.map((mod) => {
+                    const theme = MODULE_COLORS[mod.color];
+                    return (
+                      <div
+                        key={mod.id}
+                        className="rounded-xl border border-slate-200/80 dark:border-slate-800 p-3 flex flex-col gap-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onEditModule?.(mod)}
+                            className="flex items-center gap-2 min-w-0 text-left hover:underline"
+                          >
+                            <span
+                              className="h-2.5 w-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: theme.swatchHex }}
+                            />
+                            <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {mod.name}
+                            </span>
+                            {mod.shortCode && (
+                              <span className="text-[11px] text-slate-400 shrink-0">
+                                {mod.shortCode}
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onAddExam(undefined, mod.id)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Date
+                          </button>
+                        </div>
+                        {mod.description ? (
+                          <div
+                            onClick={() => onEditModule?.(mod)}
+                            className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap line-clamp-4 cursor-pointer"
+                          >
+                            {mod.description}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-400">
+                            No exam date or formalities noted yet.
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
             )}
           </div>
         ) : (
@@ -621,6 +698,66 @@ export function ExamOverview({
                 </span>
               </div>
             </aside>
+
+            {activeModulesWithoutExam.length > 0 && (
+              <section className="xl:col-start-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-slate-500" />
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Without Exam Date ({activeModulesWithoutExam.length})
+                    </h2>
+                  </div>
+                </div>
+                <div className="p-3.5 space-y-2.5">
+                  {activeModulesWithoutExam.map((mod) => {
+                    const theme = MODULE_COLORS[mod.color];
+                    return (
+                      <div
+                        key={mod.id}
+                        className="rounded-xl border border-slate-200/80 dark:border-slate-800 p-2.5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onEditModule?.(mod)}
+                            className="flex items-center gap-2 min-w-0 text-left hover:underline"
+                          >
+                            <span
+                              className="h-2.5 w-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: theme.swatchHex }}
+                            />
+                            <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {mod.name}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onAddExam(undefined, mod.id)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Date
+                          </button>
+                        </div>
+                        {mod.description ? (
+                          <div
+                            onClick={() => onEditModule?.(mod)}
+                            className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap line-clamp-4 cursor-pointer"
+                          >
+                            {mod.description}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-400">
+                            No exam date or formalities noted yet.
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
         )}
       </div>
