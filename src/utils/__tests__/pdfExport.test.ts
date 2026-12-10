@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSampleSchedules } from '../../constants/sampleData';
+import { DEFAULT_SETTINGS } from '../../constants/settings';
 import { buildExamsPdf, buildSchedulePdf, sanitizePdfText } from '../pdfExport';
 
 describe('PDF export', () => {
@@ -36,5 +37,21 @@ describe('PDF export', () => {
 
     const emptyDoc = buildExamsPdf({ ...sample, modules: [], events: [] });
     expect(emptyDoc.output('arraybuffer').byteLength).toBeGreaterThan(1000);
+  });
+
+  it('supports US Letter, 12h time, and US date format settings', () => {
+    const [sample] = createSampleSchedules();
+    const usSettings = {
+      ...DEFAULT_SETTINGS,
+      dateFormat: 'us' as const,
+      timeFormat: '12h' as const,
+      weekStartsOn: 'sunday' as const,
+      creditUnit: 'Credits' as const,
+      pdfPaperSize: 'letter' as const,
+    };
+    const schedDoc = buildSchedulePdf(sample, usSettings);
+    expect(schedDoc.output('arraybuffer').byteLength).toBeGreaterThan(1000);
+    const examsDoc = buildExamsPdf(sample, usSettings);
+    expect(examsDoc.output('arraybuffer').byteLength).toBeGreaterThan(1000);
   });
 });

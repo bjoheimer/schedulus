@@ -27,6 +27,7 @@ export function readDataFile(filePath) {
     data: {
       activeScheduleId,
       schedules: parsed.schedules,
+      settings: parsed.settings ?? undefined,
     },
   };
 }
@@ -49,6 +50,7 @@ export function writeDataFile(filePath, state) {
     exportedAt: new Date().toISOString(),
     activeScheduleId: state.activeScheduleId ?? '',
     schedules: state.schedules,
+    ...(state.settings ? { settings: state.settings } : {}),
   };
 
   const tmpPath = `${filePath}.tmp`;

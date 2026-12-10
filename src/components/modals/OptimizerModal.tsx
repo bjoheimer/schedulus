@@ -9,7 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import { DAYS_OF_WEEK, MODULE_COLORS } from '../../constants/colors';
-import type { Schedule } from '../../types/schedule';
+import { formatCreditBadge } from '../../constants/settings';
+import type { AppSettings, Schedule } from '../../types/schedule';
 import {
   type OptimizerGoal,
   type OptimizerScope,
@@ -19,6 +20,7 @@ import { formatTimeRange } from '../../utils/time';
 
 interface OptimizerModalProps {
   schedule: Schedule;
+  settings: AppSettings;
   initialScope?: OptimizerScope;
   onApply: (visibleModuleIds: Set<string>) => void;
   onClose: () => void;
@@ -26,6 +28,7 @@ interface OptimizerModalProps {
 
 export function OptimizerModal({
   schedule,
+  settings,
   initialScope = 'all',
   onApply,
   onClose,
@@ -79,7 +82,7 @@ export function OptimizerModal({
       );
       if (detail) {
         const day = DAYS_OF_WEEK.find((d) => d.index === detail.day)?.short;
-        return `Overlaps ${detail.otherName} (${day} ${formatTimeRange(detail.startMinutes, detail.endMinutes)})`;
+        return `Overlaps ${detail.otherName} (${day} ${formatTimeRange(detail.startMinutes, detail.endMinutes, settings.timeFormat)})`;
       }
       return 'Overlaps a standalone event';
     }
@@ -90,7 +93,7 @@ export function OptimizerModal({
     if (details.length > 0) {
       const first = details[0];
       const day = DAYS_OF_WEEK.find((d) => d.index === first.day)?.short;
-      return `Overlaps ${first.otherName} (${day} ${formatTimeRange(first.startMinutes, first.endMinutes)})`;
+      return `Overlaps ${first.otherName} (${day} ${formatTimeRange(first.startMinutes, first.endMinutes, settings.timeFormat)})`;
     }
     return 'Excluded to avoid conflict';
   };
@@ -194,7 +197,7 @@ export function OptimizerModal({
                         : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    Most Credits
+                    Most {settings.creditUnit}
                   </button>
                 </div>
               </div>
@@ -239,7 +242,9 @@ export function OptimizerModal({
                   }`}
                 >
                   Option {idx + 1} · {sol.moduleCount} mod
-                  {sol.totalCredits > 0 ? ` · ${sol.totalCredits} cr` : ''}
+                  {sol.totalCredits > 0
+                    ? ` · ${formatCreditBadge(sol.totalCredits, settings.creditUnit)}`
+                    : ''}
                 </button>
               ))}
             </div>
@@ -258,7 +263,12 @@ export function OptimizerModal({
                 </div>
                 <div className="flex items-center gap-3 text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {activeSolution.totalCredits > 0 && (
-                    <span>{activeSolution.totalCredits} ECTS</span>
+                    <span>
+                      {formatCreditBadge(
+                        activeSolution.totalCredits,
+                        settings.creditUnit
+                      )}
+                    </span>
                   )}
                   {activeSolution.examSameDayCollisions > 0 && (
                     <span className="text-amber-700 dark:text-amber-300">
@@ -313,7 +323,7 @@ export function OptimizerModal({
                             )}
                             {mod.credits !== undefined && (
                               <span className="text-[11px] text-slate-400 tabular-nums">
-                                · {mod.credits} cr
+                                · {formatCreditBadge(mod.credits, settings.creditUnit)}
                               </span>
                             )}
                           </div>
@@ -369,7 +379,7 @@ export function OptimizerModal({
                               </span>
                               {mod.credits !== undefined && (
                                 <span className="text-[11px] text-slate-400 tabular-nums">
-                                  · {mod.credits} cr
+                                  · {formatCreditBadge(mod.credits, settings.creditUnit)}
                                 </span>
                               )}
                             </div>

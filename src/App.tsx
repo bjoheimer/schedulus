@@ -12,6 +12,7 @@ import { ExamModal, type ExamModalDraft } from './components/modals/ExamModal';
 import { ModuleModal } from './components/modals/ModuleModal';
 import { OptimizerModal } from './components/modals/OptimizerModal';
 import { ScheduleWizardModal } from './components/modals/ScheduleWizardModal';
+import { SettingsModal } from './components/modals/SettingsModal';
 import { useSchedules } from './hooks/useSchedules';
 import type {
   AppView,
@@ -47,6 +48,9 @@ export function App() {
     schedules,
     activeSchedule,
     activeScheduleId,
+    settings,
+    updateSettings,
+    resetSettings,
     storageInfo,
     dismissMigratedNotice,
     selectSchedule,
@@ -75,13 +79,23 @@ export function App() {
     canRedo,
   } = useSchedules();
 
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
-    } catch {
-      return false;
-    }
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const darkMode =
+    settings.theme === 'dark' ||
+    (settings.theme === 'system' && systemPrefersDark);
+
   const [activeView, setActiveView] = useState<AppView>('timetable');
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [quickPlace, setQuickPlace] = useState<QuickPlaceState>(null);
@@ -94,6 +108,7 @@ export function App() {
   const [examModalDraft, setExamModalDraft] = useState<ExamModalDraft | null>(null);
   const [optimizerScope, setOptimizerScope] = useState<OptimizerScope | null>(null);
   const [calendarExportOpen, setCalendarExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -134,6 +149,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (settingsOpen) {
+          setSettingsOpen(false);
+          return;
+        }
         if (calendarExportOpen) {
           setCalendarExportOpen(false);
           return;
@@ -185,6 +204,7 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    settingsOpen,
     calendarExportOpen,
     optimizerScope,
     examModalDraft,
@@ -218,9 +238,9 @@ export function App() {
       return { totalActiveExams: 0, sameDayCollisionCount: 0 };
     }
     const active = getActiveExams(activeSchedule);
-    const gaps = computeExamGaps(active);
+    const gaps = computeExamGaps(active, settings.prepThresholds);
     return computeExamSummary(activeSchedule, active, gaps);
-  }, [activeSchedule]);
+  }, [activeSchedule, settings.prepThresholds]);
 
   const quickPlaceModule = useMemo(() => {
     if (!quickPlace || !activeSchedule) return null;
@@ -310,10 +330,10 @@ export function App() {
   const handleExportPdf = () => {
     if (!activeSchedule) return;
     if (activeView === 'exams') {
-      exportExamsToPdf(activeSchedule);
+      exportExamsToPdf(activeSchedule, settings);
       showToast('Exam overview PDF exported');
     } else {
-      exportScheduleToPdf(activeSchedule);
+      exportScheduleToPdf(activeSchedule, settings);
       showToast('Timetable PDF exported');
     }
   };
@@ -328,11 +348,11 @@ export function App() {
         sameDayExamCollisions={examSummary.sameDayCollisionCount}
         conflicts={layout.conflicts}
         storageInfo={storageInfo}
+        timeFormat={settings.timeFormat}
         canUndo={canUndo}
         canRedo={canRedo}
-        darkMode={darkMode}
         onChangeView={handleChangeView}
-        onToggleDarkMode={() => setDarkMode((d) => !d)}
+        onOpenSettings={() => setSettingsOpen(true)}
         onToggleSidebar={() => setSidebarOpenMobile((o) => !o)}
         onSelectSchedule={(id) => {
           setQuickPlace(null);
@@ -381,6 +401,7 @@ export function App() {
         <div className="flex flex-1 min-h-0 overflow-hidden">
           <ModuleSidebar
             schedule={activeSchedule}
+            settings={settings}
             activeView={activeView}
             quickPlace={quickPlace}
             isOpenMobile={sidebarOpenMobile}
@@ -411,6 +432,7 @@ export function App() {
 
                 <TimetableGrid
                   schedule={activeSchedule}
+                  settings={settings}
                   layout={layout}
                   visibleEvents={visibleEvents}
                   quickPlace={quickPlace}
@@ -439,6 +461,7 @@ export function App() {
             ) : (
               <ExamOverview
                 schedule={activeSchedule}
+                settings={settings}
                 darkMode={darkMode}
                 onAddExam={(defaultDate, moduleId) =>
                   setExamModalDraft({ defaultDate, moduleId })
@@ -478,6 +501,7 @@ export function App() {
       {scheduleModal && (
         <ScheduleWizardModal
           mode={scheduleModal.mode}
+          weekStartsOn={settings.weekStartsOn}
           initialSchedule={
             scheduleModal.mode === 'edit' ? activeSchedule ?? undefined : undefined
           }
@@ -499,6 +523,7 @@ export function App() {
       {moduleModal && activeSchedule && (
         <ModuleModal
           mode={moduleModal.mode}
+          settings={settings}
           initialModule={
             moduleModal.mode === 'edit' ? moduleModal.module : undefined
           }
@@ -543,6 +568,7 @@ export function App() {
       {eventModalDraft && activeSchedule && (
         <EventModal
           schedule={activeSchedule}
+          settings={settings}
           draft={eventModalDraft}
           onSave={(data) => {
             if (eventModalDraft.event) {
@@ -597,6 +623,7 @@ export function App() {
       {optimizerScope && activeSchedule && (
         <OptimizerModal
           schedule={activeSchedule}
+          settings={settings}
           initialScope={optimizerScope}
           onApply={(visibleIds) => {
             setModuleVisibilities(visibleIds);
@@ -612,6 +639,7 @@ export function App() {
       {calendarExportOpen && activeSchedule && (
         <CalendarExportModal
           schedule={activeSchedule}
+          settings={settings}
           activeView={activeView}
           onExport={(options) => {
             exportScheduleToIcs(activeSchedule, options);
@@ -619,6 +647,18 @@ export function App() {
             showToast('Calendar (.ics) exported');
           }}
           onClose={() => setCalendarExportOpen(false)}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsModal
+          settings={settings}
+          onUpdate={updateSettings}
+          onReset={() => {
+            resetSettings();
+            showToast('Settings reset to defaults');
+          }}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
 

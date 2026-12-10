@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_SETTINGS, normalizeSettings } from '../constants/settings';
 import { createSampleSchedules } from '../constants/sampleData';
 import type {
+  AppSettings,
   DayOfWeek,
   EventKind,
   ExamEntry,
@@ -77,6 +79,7 @@ function getDefaultAppState(): PersistedAppState {
   return {
     schedules: defaults,
     activeScheduleId: defaults[0].id,
+    settings: DEFAULT_SETTINGS,
   };
 }
 
@@ -254,6 +257,35 @@ export function useSchedules() {
     },
     []
   );
+
+  const settings = useMemo(
+    () => normalizeSettings(state.settings),
+    [state.settings]
+  );
+
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      commit((prev) => {
+        const current = normalizeSettings(prev.settings);
+        const next = normalizeSettings({
+          ...current,
+          ...patch,
+          prepThresholds: patch.prepThresholds
+            ? { ...current.prepThresholds, ...patch.prepThresholds }
+            : current.prepThresholds,
+        });
+        return { ...prev, settings: next };
+      }, false);
+    },
+    [commit]
+  );
+
+  const resetSettings = useCallback(() => {
+    commit((prev) => ({
+      ...prev,
+      settings: DEFAULT_SETTINGS,
+    }), false);
+  }, [commit]);
 
   const activeSchedule = useMemo(
     () =>
@@ -775,6 +807,9 @@ export function useSchedules() {
     schedules: state.schedules,
     activeSchedule,
     activeScheduleId: state.activeScheduleId,
+    settings,
+    updateSettings,
+    resetSettings,
     storageInfo,
     dismissMigratedNotice,
     selectSchedule,

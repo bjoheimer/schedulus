@@ -1,4 +1,12 @@
-import type { ExamEntry, ModuleItem, Schedule } from '../types/schedule';
+import { DEFAULT_SETTINGS } from '../constants/settings';
+import type {
+  DateFormatId,
+  ExamEntry,
+  ModuleItem,
+  PrepThresholds,
+  Schedule,
+  WeekStartId,
+} from '../types/schedule';
 
 const MS_PER_DAY = 86_400_000;
 
@@ -137,15 +145,33 @@ export function diffCalendarDays(isoStart: string, isoEnd: string): number {
 
 export function formatReadableDate(
   iso: string,
-  opts?: { includeYear?: boolean; weekday?: 'short' | 'long' }
+  opts?: {
+    includeYear?: boolean;
+    weekday?: 'short' | 'long';
+    dateFormat?: DateFormatId;
+  }
 ): string {
   const parsed = parseIsoDate(iso);
   if (!parsed) return iso;
   const dt = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day));
+  const fmt = opts?.dateFormat ?? 'us';
   const mStr = MONTH_SHORT[parsed.month - 1];
-  const base = opts?.includeYear
-    ? `${mStr} ${parsed.day}, ${parsed.year}`
-    : `${mStr} ${parsed.day}`;
+  const mm = String(parsed.month).padStart(2, '0');
+  const dd = String(parsed.day).padStart(2, '0');
+
+  let base: string;
+  if (fmt === 'eu') {
+    base = opts?.includeYear
+      ? `${dd}.${mm}.${parsed.year}`
+      : `${parsed.day} ${mStr}`;
+  } else if (fmt === 'iso') {
+    base = opts?.includeYear ? `${parsed.year}-${mm}-${dd}` : `${mm}-${dd}`;
+  } else {
+    base = opts?.includeYear
+      ? `${mm}/${dd}/${parsed.year}`
+      : `${mStr} ${parsed.day}`;
+  }
+
   if (!opts?.weekday) return base;
   const wIdx = dt.getUTCDay();
   const wStr = opts.weekday === 'long' ? WEEKDAY_LONG[wIdx] : WEEKDAY_SHORT[wIdx];
@@ -186,15 +212,19 @@ export function getActiveExams(schedule: Schedule): ActiveExamItem[] {
 
 export function classifyPrepSeverity(
   calendarDaysDiff: number,
-  fullPrepDays: number
+  fullPrepDays: number,
+  thresholds: PrepThresholds = DEFAULT_SETTINGS.prepThresholds
 ): PrepSeverity {
   if (calendarDaysDiff <= 0) return 'conflict';
-  if (fullPrepDays <= 2) return 'tight';
-  if (fullPrepDays <= 5) return 'moderate';
+  if (fullPrepDays <= thresholds.tightMaxDays) return 'tight';
+  if (fullPrepDays < thresholds.comfortableMinDays) return 'moderate';
   return 'comfortable';
 }
 
-export function computeExamGaps(sortedExams: ActiveExamItem[]): ExamGap[] {
+export function computeExamGaps(
+  sortedExams: ActiveExamItem[],
+  thresholds: PrepThresholds = DEFAULT_SETTINGS.prepThresholds
+): ExamGap[] {
   if (sortedExams.length < 2) return [];
   const gaps: ExamGap[] = [];
 
@@ -206,7 +236,7 @@ export function computeExamGaps(sortedExams: ActiveExamItem[]): ExamGap[] {
       diffCalendarDays(fromExam.exam.date, toExam.exam.date)
     );
     const fullPrepDays = Math.max(0, calendarDaysDiff - 1);
-    const severity = classifyPrepSeverity(calendarDaysDiff, fullPrepDays);
+    const severity = classifyPrepSeverity(calendarDaysDiff, fullPrepDays, thresholds);
 
     const prepDateStrings: string[] = [];
     for (let d = 1; d < calendarDaysDiff; d++) {
@@ -299,18 +329,26 @@ export function computeExamSummary(
   };
 }
 
+export function getWeekdayHeaders(weekStartsOn: WeekStartId = 'monday'): string[] {
+  return weekStartsOn === 'sunday'
+    ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+}
+
 /**
- * Generates a Monday-first calendar grid (35 or 42 cells) for the given year & 1-based month.
+ * Generates a Monday-first or Sunday-first calendar grid (35 or 42 cells)
+ * for the given year & 1-based month.
  */
 export function getMonthCalendarCells(
   year: number,
   month: number,
-  todayIso = getTodayIsoDate()
+  todayIso = getTodayIsoDate(),
+  weekStartsOn: WeekStartId = 'monday'
 ): CalendarDayCell[] {
   const firstOfMonth = new Date(Date.UTC(year, month - 1, 1));
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  // Monday = 0 ... Sunday = 6
-  const startOffset = (firstOfMonth.getUTCDay() + 6) % 7;
+  const utcDay = firstOfMonth.getUTCDay(); // 0 = Sun ... 6 = Sat
+  const startOffset = weekStartsOn === 'sunday' ? utcDay : (utcDay + 6) % 7;
   const totalCells = startOffset + daysInMonth > 35 ? 42 : 35;
 
   const cells: CalendarDayCell[] = [];

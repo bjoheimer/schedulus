@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { MODULE_COLORS } from '../constants/colors';
-import type { ExamEntry, ModuleItem, Schedule } from '../types/schedule';
+import type { AppSettings, ExamEntry, ModuleItem, Schedule } from '../types/schedule';
 import {
   type ActiveExamItem,
   type ExamGap,
@@ -24,11 +24,15 @@ import {
   getExamMonths,
   getMonthCalendarCells,
   getMonthTitle,
+  getTodayIsoDate,
+  getWeekdayHeaders,
   parseIsoDate,
 } from '../utils/exams';
+import { formatTimeString } from '../utils/time';
 
 interface ExamOverviewProps {
   schedule: Schedule;
+  settings: AppSettings;
   darkMode: boolean;
   onAddExam: (defaultDate?: string, moduleId?: string) => void;
   onEditExam: (module: ModuleItem, exam: ExamEntry) => void;
@@ -41,8 +45,6 @@ interface PrepDayBadge {
   totalPrepDays: number;
   isFirstPrepDay: boolean;
 }
-
-const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function getSeverityStyles(severity: PrepSeverity) {
   switch (severity) {
@@ -75,6 +77,7 @@ function getSeverityStyles(severity: PrepSeverity) {
 
 export function ExamOverview({
   schedule,
+  settings,
   darkMode,
   onAddExam,
   onEditExam,
@@ -88,12 +91,19 @@ export function ExamOverview({
       ),
     [schedule.modules]
   );
-  const gaps = useMemo(() => computeExamGaps(activeExams), [activeExams]);
+  const gaps = useMemo(
+    () => computeExamGaps(activeExams, settings.prepThresholds),
+    [activeExams, settings.prepThresholds]
+  );
   const summary = useMemo(
     () => computeExamSummary(schedule, activeExams, gaps),
     [schedule, activeExams, gaps]
   );
   const examMonths = useMemo(() => getExamMonths(activeExams), [activeExams]);
+  const weekdayHeaders = useMemo(
+    () => getWeekdayHeaders(settings.weekStartsOn),
+    [settings.weekStartsOn]
+  );
 
   const initialYearMonth = useMemo(() => {
     if (examMonths.length > 0) {
@@ -115,8 +125,14 @@ export function ExamOverview({
   }, [schedule.id, examMonths.length]);
 
   const cells = useMemo(
-    () => getMonthCalendarCells(viewYear, viewMonth),
-    [viewYear, viewMonth]
+    () =>
+      getMonthCalendarCells(
+        viewYear,
+        viewMonth,
+        getTodayIsoDate(),
+        settings.weekStartsOn
+      ),
+    [viewYear, viewMonth, settings.weekStartsOn]
   );
 
   // Index exams by date
@@ -192,7 +208,7 @@ export function ExamOverview({
             </div>
             <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
               {summary.firstDate && summary.lastDate
-                ? `${formatReadableDate(summary.firstDate)} – ${formatReadableDate(summary.lastDate)}`
+                ? `${formatReadableDate(summary.firstDate, { dateFormat: settings.dateFormat })} – ${formatReadableDate(summary.lastDate, { dateFormat: settings.dateFormat })}`
                 : 'No dates set'}
             </div>
             {summary.totalSpanDays > 0 && (
@@ -210,7 +226,8 @@ export function ExamOverview({
               className={`mt-1 text-sm font-semibold tabular-nums ${
                 summary.sameDayCollisionCount > 0
                   ? 'text-rose-600 dark:text-rose-400'
-                  : summary.shortestPrepDays !== null && summary.shortestPrepDays <= 2
+                  : summary.shortestPrepDays !== null &&
+                      summary.shortestPrepDays <= settings.prepThresholds.tightMaxDays
                     ? 'text-amber-600 dark:text-amber-400'
                     : 'text-emerald-600 dark:text-emerald-400'
               }`}
@@ -394,7 +411,7 @@ export function ExamOverview({
 
               {/* Weekday Headers */}
               <div className="grid grid-cols-7 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-                {WEEKDAY_HEADERS.map((w) => (
+                {weekdayHeaders.map((w) => (
                   <div
                     key={w}
                     className="py-2 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400"
@@ -410,14 +427,14 @@ export function ExamOverview({
                   const dayExams = examsByDate.get(cell.isoDate) ?? [];
                   const prepInfo = prepByDate.get(cell.isoDate);
                   const hasCollision = dayExams.length > 1;
-                  const isMonday = idx % 7 === 0;
+                  const isRowStart = idx % 7 === 0;
 
                   const prepStyles = prepInfo
                     ? getSeverityStyles(prepInfo.gap.severity)
                     : null;
 
                   const showPrepLabel =
-                    prepInfo && (prepInfo.isFirstPrepDay || isMonday);
+                    prepInfo && (prepInfo.isFirstPrepDay || isRowStart);
 
                   return (
                     <div
@@ -463,7 +480,7 @@ export function ExamOverview({
                       {/* Preparation time ribbon directly on days between exams */}
                       {prepInfo && prepStyles && dayExams.length === 0 && (
                         <div
-                          title={`Prep day ${prepInfo.dayIndex} of ${prepInfo.totalPrepDays} before ${prepInfo.gap.toExam.module.name} (${formatReadableDate(prepInfo.gap.toExam.exam.date)})`}
+                          title={`Prep day ${prepInfo.dayIndex} of ${prepInfo.totalPrepDays} before ${prepInfo.gap.toExam.module.name} (${formatReadableDate(prepInfo.gap.toExam.exam.date, { dateFormat: settings.dateFormat })})`}
                           className={`rounded-md border-l-2 px-1.5 py-0.5 text-[10px] font-medium leading-tight ${prepStyles.bar}`}
                         >
                           {showPrepLabel ? (
@@ -517,7 +534,7 @@ export function ExamOverview({
                                 </span>
                                 {item.exam.startTime && (
                                   <span className="shrink-0 text-[9px] tabular-nums opacity-80">
-                                    {item.exam.startTime}
+                                    {formatTimeString(item.exam.startTime, settings.timeFormat)}
                                   </span>
                                 )}
                               </div>
@@ -552,15 +569,16 @@ export function ExamOverview({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-amber-500" />
-                    Tight (0–2d)
+                    Tight (0–{settings.prepThresholds.tightMaxDays}d)
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-indigo-500" />
-                    Moderate (3–5d)
+                    Moderate ({settings.prepThresholds.tightMaxDays + 1}–
+                    {settings.prepThresholds.comfortableMinDays - 1}d)
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                    Comfortable (6d+)
+                    Comfortable ({settings.prepThresholds.comfortableMinDays}d+)
                   </span>
                 </div>
                 <span>Click any day to add an exam</span>
@@ -639,7 +657,12 @@ export function ExamOverview({
                               <span className="inline-flex items-center gap-1 tabular-nums">
                                 <Clock className="h-3 w-3" />
                                 {[
-                                  item.exam.startTime,
+                                  item.exam.startTime
+                                    ? formatTimeString(
+                                        item.exam.startTime,
+                                        settings.timeFormat
+                                      )
+                                    : null,
                                   item.exam.durationMinutes
                                     ? `${item.exam.durationMinutes} min`
                                     : null,

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { CalendarPlus, Plus } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_KIND_MAP, MODULE_COLORS } from '../constants/colors';
+import { orderDaysForWeekStart } from '../constants/settings';
 import type {
+  AppSettings,
   DayOfWeek,
   QuickPlaceState,
   Schedule,
@@ -9,11 +11,16 @@ import type {
   TimeSlot,
 } from '../types/schedule';
 import type { ScheduleLayoutResult } from '../utils/overlap';
-import { computeGridBounds, formatTimeRange, minutesToTime } from '../utils/time';
+import {
+  computeGridBounds,
+  formatDisplayTime,
+  formatTimeRange,
+} from '../utils/time';
 import { EventCard } from './EventCard';
 
 interface TimetableGridProps {
   schedule: Schedule;
+  settings: AppSettings;
   layout: ScheduleLayoutResult;
   visibleEvents: ScheduleEvent[];
   quickPlace: QuickPlaceState;
@@ -32,6 +39,7 @@ const PX_PER_MINUTE = 1.15;
 
 export function TimetableGrid({
   schedule,
+  settings,
   layout,
   visibleEvents,
   quickPlace,
@@ -75,7 +83,10 @@ export function TimetableGrid({
   const quickModule = quickPlace ? moduleMap.get(quickPlace.moduleId) : undefined;
   const quickTheme = quickModule ? MODULE_COLORS[quickModule.color] : null;
 
-  const activeDays = schedule.activeDays;
+  const activeDays = useMemo(
+    () => orderDaysForWeekStart(schedule.activeDays, settings.weekStartsOn),
+    [schedule.activeDays, settings.weekStartsOn]
+  );
 
   return (
     <div className="flex-1 overflow-auto bg-slate-50/70 dark:bg-slate-950 p-3 sm:p-5">
@@ -160,7 +171,7 @@ export function TimetableGrid({
                   style={{ top: `${Math.max(2, top - 7)}px` }}
                   className="absolute right-2.5 text-[10px] tabular-nums text-slate-400 dark:text-slate-500"
                 >
-                  {minutesToTime(m)}
+                  {formatDisplayTime(m, settings.timeFormat)}
                 </div>
               );
             })}
@@ -179,11 +190,11 @@ export function TimetableGrid({
                     {slot.label}
                   </span>
                   <span className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500 leading-tight mt-0.5">
-                    {minutesToTime(slot.startMinutes)}
+                    {formatDisplayTime(slot.startMinutes, settings.timeFormat)}
                   </span>
                   {height >= 50 && (
                     <span className="mt-auto text-[10px] tabular-nums text-slate-300 dark:text-slate-600 leading-tight">
-                      {minutesToTime(slot.endMinutes)}
+                      {formatDisplayTime(slot.endMinutes, settings.timeFormat)}
                     </span>
                   )}
                 </div>
@@ -280,8 +291,8 @@ export function TimetableGrid({
                         }`}
                         title={
                           quickPlace
-                            ? `Drop ${quickModule?.name ?? 'module'} into ${slot.label} (${formatTimeRange(slot.startMinutes, slot.endMinutes)})`
-                            : `Add event in ${slot.label} (${formatTimeRange(slot.startMinutes, slot.endMinutes)})`
+                            ? `Drop ${quickModule?.name ?? 'module'} into ${slot.label} (${formatTimeRange(slot.startMinutes, slot.endMinutes, settings.timeFormat)})`
+                            : `Add event in ${slot.label} (${formatTimeRange(slot.startMinutes, slot.endMinutes, settings.timeFormat)})`
                         }
                       >
                         {quickPlace && quickModule && quickTheme ? (
@@ -320,6 +331,7 @@ export function TimetableGrid({
                       pxPerMinute={PX_PER_MINUTE}
                       quickPlaceActive={quickPlace !== null}
                       darkMode={darkMode}
+                      timeFormat={settings.timeFormat}
                       onClick={onClickEvent}
                       onDelete={onDeleteEvent}
                     />

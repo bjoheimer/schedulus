@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeGridBounds,
+  formatDisplayTime,
   formatTimeRange,
+  formatTimeString,
   generateTimeSlots,
   minutesToTime,
   timeToMinutes,
@@ -19,8 +21,17 @@ describe('time utilities', () => {
     expect(minutesToTime(1440)).toBe('24:00');
   });
 
-  it('formats time ranges cleanly', () => {
+  it('formats display times and ranges in 24h and 12h modes', () => {
+    expect(formatDisplayTime(0, '12h')).toBe('12:00 AM');
+    expect(formatDisplayTime(12 * 60, '12h')).toBe('12:00 PM');
+    expect(formatDisplayTime(14 * 60 + 15, '12h')).toBe('2:15 PM');
+    expect(formatDisplayTime(14 * 60 + 15, '24h')).toBe('14:15');
+    expect(formatTimeString('16:30', '12h')).toBe('4:30 PM');
+
     expect(formatTimeRange(495, 585)).toBe('08:15 – 09:45');
+    expect(formatTimeRange(13 * 60, 14 * 60 + 15, '12h')).toBe(
+      '1:00 PM – 2:15 PM'
+    );
   });
 
   it('generates sequential university time slots', () => {

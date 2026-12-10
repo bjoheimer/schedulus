@@ -1,4 +1,5 @@
-import type { Schedule } from '../types/schedule';
+import { normalizeSettings } from '../constants/settings';
+import type { AppSettings, Schedule } from '../types/schedule';
 import { createId } from './id';
 
 export const STORAGE_KEY = 'schedulus_state_v1';
@@ -9,6 +10,7 @@ export const PORTABLE_FILE_VERSION = 1;
 export interface PersistedAppState {
   schedules: Schedule[];
   activeScheduleId: string;
+  settings?: AppSettings;
 }
 
 export interface PortableDataFile {
@@ -16,6 +18,7 @@ export interface PortableDataFile {
   exportedAt: string;
   activeScheduleId: string;
   schedules: Schedule[];
+  settings?: AppSettings;
 }
 
 export interface PortableFetchResult {
@@ -49,6 +52,14 @@ export function normalizeSchedule(schedule: Schedule): Schedule {
   };
 }
 
+function readLegacyTheme(): string | null {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function loadAppState(): PersistedAppState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -66,6 +77,7 @@ export function loadAppState(): PersistedAppState | null {
       activeScheduleId: hasActive
         ? (parsed.activeScheduleId as string)
         : validSchedules[0].id,
+      settings: normalizeSettings(parsed.settings, readLegacyTheme()),
     };
   } catch {
     return null;
@@ -118,7 +130,13 @@ export function mergePersistedStates(
       ? secondary.activeScheduleId
       : schedules[0]?.id ?? '';
 
-  return { schedules, activeScheduleId };
+  const settings = primary.settings
+    ? normalizeSettings(primary.settings)
+    : secondary.settings
+      ? normalizeSettings(secondary.settings)
+      : normalizeSettings(null, readLegacyTheme());
+
+  return { schedules, activeScheduleId, settings };
 }
 
 export async function fetchPortableFile(): Promise<PortableFetchResult> {
@@ -164,7 +182,11 @@ export async function fetchPortableFile(): Promise<PortableFetchResult> {
       connected: true,
       exists: true,
       filePath: payload.filePath ?? null,
-      data: { schedules: validSchedules, activeScheduleId },
+      data: {
+        schedules: validSchedules,
+        activeScheduleId,
+        settings: normalizeSettings(payload.data.settings, readLegacyTheme()),
+      },
     };
   } catch {
     return { connected: false, exists: false, filePath: null, data: null };
@@ -181,6 +203,7 @@ export async function savePortableFile(
       exportedAt: new Date().toISOString(),
       activeScheduleId: state.activeScheduleId,
       schedules: state.schedules,
+      settings: state.settings,
     };
     const res = await fetch('/api/data', {
       method: 'PUT',
@@ -218,6 +241,7 @@ export function exportWorkspaceJson(state: PersistedAppState): void {
     exportedAt: new Date().toISOString(),
     activeScheduleId: state.activeScheduleId,
     schedules: state.schedules,
+    settings: state.settings,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: 'application/json',
@@ -268,7 +292,11 @@ export function parseImportedData(
       : valid[0].id;
     return {
       kind: 'workspace',
-      state: { schedules: valid, activeScheduleId },
+      state: {
+        schedules: valid,
+        activeScheduleId,
+        settings: obj.settings ? normalizeSettings(obj.settings) : undefined,
+      },
     };
   }
 

@@ -1,6 +1,11 @@
 import { jsPDF } from 'jspdf';
 import { DAYS_OF_WEEK, EVENT_KIND_MAP, MODULE_COLORS } from '../constants/colors';
-import type { Schedule } from '../types/schedule';
+import {
+  DEFAULT_SETTINGS,
+  formatCreditBadge,
+  orderDaysForWeekStart,
+} from '../constants/settings';
+import type { AppSettings, Schedule } from '../types/schedule';
 import {
   computeExamGaps,
   computeExamSummary,
@@ -8,7 +13,12 @@ import {
   getActiveExams,
 } from './exams';
 import { computeScheduleLayout } from './overlap';
-import { computeGridBounds, formatDurationHours, minutesToTime } from './time';
+import {
+  computeGridBounds,
+  formatDisplayTime,
+  formatDurationHours,
+  formatTimeString,
+} from './time';
 
 /**
  * Normalizes punctuation and strips unsupported Unicode characters so jsPDF's
@@ -23,10 +33,17 @@ export function sanitizePdfText(text: string): string {
     .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
 }
 
-export function buildSchedulePdf(schedule: Schedule): jsPDF {
-  // A4 Landscape: 297 x 210 mm
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const pageWidth = 297;
+export function buildSchedulePdf(
+  schedule: Schedule,
+  settings: AppSettings = DEFAULT_SETTINGS
+): jsPDF {
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: settings.pdfPaperSize,
+  });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 12;
 
   const moduleMap = new Map(schedule.modules.map((m) => [m.id, m]));
@@ -49,7 +66,11 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
     0
   );
   const visibleModules = schedule.modules.filter((m) => m.visible);
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayFormatted = formatReadableDate(todayIso, {
+    includeYear: true,
+    dateFormat: settings.dateFormat,
+  });
 
   // 1. Header
   doc.setFont('helvetica', 'bold');
@@ -68,7 +89,7 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
   const summaryParts = [
     `${visibleModules.length} module${visibleModules.length === 1 ? '' : 's'}`,
     formatDurationHours(totalEventMinutes),
-    `Exported ${todayStr}`,
+    `Exported ${todayFormatted}`,
   ];
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
@@ -94,9 +115,10 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
   doc.line(marginX, 22.5, pageWidth - marginX, 22.5);
 
   // 2. Timetable Grid
-  const activeDays =
+  const rawDays =
     schedule.activeDays.length > 0 ? schedule.activeDays : ([0, 1, 2, 3, 4] as const);
-  const gutterWidth = 25;
+  const activeDays = orderDaysForWeekStart([...rawDays], settings.weekStartsOn);
+  const gutterWidth = settings.timeFormat === '12h' ? 28 : 25;
   const gridLeft = marginX + gutterWidth;
   const gridRight = pageWidth - marginX;
   const gridWidth = gridRight - gridLeft;
@@ -105,7 +127,7 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
   const headerTop = 25;
   const headerHeight = 8;
   const gridTop = headerTop + headerHeight;
-  const gridBottom = 177;
+  const gridBottom = pageHeight - 33;
   const gridHeight = gridBottom - gridTop;
 
   const minToY = (minutes: number): number =>
@@ -144,10 +166,12 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
 
     if (h >= 7) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6);
+      doc.setFontSize(5.7);
       doc.setTextColor(148, 163, 184);
       doc.text(
-        `${minutesToTime(slot.startMinutes)}-${minutesToTime(slot.endMinutes)}`,
+        sanitizePdfText(
+          `${formatDisplayTime(slot.startMinutes, settings.timeFormat)}-${formatDisplayTime(slot.endMinutes, settings.timeFormat)}`
+        ),
         marginX + gutterWidth - 2,
         Math.min(y2 - 1, labelY + 3.2),
         { align: 'right' }
@@ -168,9 +192,12 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.5);
       doc.setTextColor(100, 116, 139);
-      doc.text(minutesToTime(m), marginX + gutterWidth - 2, y + 2.2, {
-        align: 'right',
-      });
+      doc.text(
+        sanitizePdfText(formatDisplayTime(m, settings.timeFormat)),
+        marginX + gutterWidth - 2,
+        y + 2.2,
+        { align: 'right' }
+      );
     }
   }
 
@@ -245,7 +272,7 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
       const textMaxW = Math.max(4, cardW - (item.isConflicting ? 6.5 : 3));
       const title = sanitizePdfText(evt.title || mod?.name || 'Untitled');
       const kindLabel = EVENT_KIND_MAP[evt.kind]?.shortLabel ?? evt.kind;
-      const timeStr = `${minutesToTime(evt.startMinutes)}-${minutesToTime(evt.endMinutes)}`;
+      const timeStr = `${formatDisplayTime(evt.startMinutes, settings.timeFormat)}-${formatDisplayTime(evt.endMinutes, settings.timeFormat)}`;
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(cardW < 24 ? 6.2 : 7.2);
@@ -289,7 +316,7 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
   });
 
   // 3. Footer Module Legend
-  const legendTop = 181;
+  const legendTop = gridBottom + 4;
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.25);
   doc.line(marginX, legendTop - 2, pageWidth - marginX, legendTop - 2);
@@ -309,7 +336,7 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
       [
         mod.shortCode ? `[${mod.shortCode}]` : '',
         mod.name,
-        mod.credits ? `(${mod.credits} cr)` : '',
+        mod.credits ? `(${formatCreditBadge(mod.credits, settings.creditUnit)})` : '',
       ]
         .filter(Boolean)
         .join(' ')
@@ -324,7 +351,7 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
       chipX = marginX;
       chipY += 6.2;
     }
-    if (chipY > 202) break;
+    if (chipY > pageHeight - 8) break;
 
     doc.setFillColor(...theme.fillRgb);
     doc.setDrawColor(...theme.borderRgb);
@@ -343,13 +370,16 @@ export function buildSchedulePdf(schedule: Schedule): jsPDF {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(148, 163, 184);
-  doc.text('Schedulus', pageWidth - marginX, 202, { align: 'right' });
+  doc.text('Schedulus', pageWidth - marginX, pageHeight - 8, { align: 'right' });
 
   return doc;
 }
 
-export function exportScheduleToPdf(schedule: Schedule): void {
-  const doc = buildSchedulePdf(schedule);
+export function exportScheduleToPdf(
+  schedule: Schedule,
+  settings: AppSettings = DEFAULT_SETTINGS
+): void {
+  const doc = buildSchedulePdf(schedule, settings);
   const slug = schedule.name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -357,16 +387,27 @@ export function exportScheduleToPdf(schedule: Schedule): void {
   doc.save(`${slug || 'semester-schedule'}.pdf`);
 }
 
-export function buildExamsPdf(schedule: Schedule): jsPDF {
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const pageWidth = 297;
-  const pageHeight = 210;
+export function buildExamsPdf(
+  schedule: Schedule,
+  settings: AppSettings = DEFAULT_SETTINGS
+): jsPDF {
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: settings.pdfPaperSize,
+  });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 12;
 
   const activeExams = getActiveExams(schedule);
-  const gaps = computeExamGaps(activeExams);
+  const gaps = computeExamGaps(activeExams, settings.prepThresholds);
   const summary = computeExamSummary(schedule, activeExams, gaps);
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayFormatted = formatReadableDate(todayIso, {
+    includeYear: true,
+    dateFormat: settings.dateFormat,
+  });
 
   const drawHeader = (pageNumber: number) => {
     doc.setFont('helvetica', 'bold');
@@ -388,12 +429,12 @@ export function buildExamsPdf(schedule: Schedule): jsPDF {
     const statsParts = [
       `${summary.totalActiveExams} active exam${summary.totalActiveExams === 1 ? '' : 's'}`,
       summary.firstDate && summary.lastDate
-        ? `${formatReadableDate(summary.firstDate)} - ${formatReadableDate(summary.lastDate)}`
+        ? `${formatReadableDate(summary.firstDate, { dateFormat: settings.dateFormat })} - ${formatReadableDate(summary.lastDate, { dateFormat: settings.dateFormat })}`
         : 'No dates',
       summary.shortestPrepDays !== null
         ? `Min prep: ${summary.shortestPrepDays}d`
         : '',
-      `Exported ${todayStr}`,
+      `Exported ${todayFormatted}`,
       pageNumber > 1 ? `Page ${pageNumber}` : '',
     ].filter(Boolean);
 
@@ -480,14 +521,20 @@ export function buildExamsPdf(schedule: Schedule): jsPDF {
     doc.setTextColor(15, 23, 42);
     doc.text(
       sanitizePdfText(
-        formatReadableDate(item.exam.date, { includeYear: true, weekday: 'short' })
+        formatReadableDate(item.exam.date, {
+          includeYear: true,
+          weekday: 'short',
+          dateFormat: settings.dateFormat,
+        })
       ),
       marginX + 4.5,
       cursorY + 5
     );
 
     const timeParts = [
-      item.exam.startTime || '',
+      item.exam.startTime
+        ? formatTimeString(item.exam.startTime, settings.timeFormat)
+        : '',
       item.exam.durationMinutes ? `${item.exam.durationMinutes} min` : '',
     ].filter(Boolean);
     doc.setFont('helvetica', 'normal');
@@ -567,8 +614,11 @@ export function buildExamsPdf(schedule: Schedule): jsPDF {
   return doc;
 }
 
-export function exportExamsToPdf(schedule: Schedule): void {
-  const doc = buildExamsPdf(schedule);
+export function exportExamsToPdf(
+  schedule: Schedule,
+  settings: AppSettings = DEFAULT_SETTINGS
+): void {
+  const doc = buildExamsPdf(schedule, settings);
   const slug = schedule.name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

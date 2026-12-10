@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Clock, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { DAYS_OF_WEEK } from '../../constants/colors';
+import { orderDaysForWeekStart } from '../../constants/settings';
 import { TIME_SLOT_PRESETS } from '../../constants/presets';
-import type { DayOfWeek, Schedule, TimeSlot } from '../../types/schedule';
+import type { DayOfWeek, Schedule, TimeSlot, WeekStartId } from '../../types/schedule';
 import { createId } from '../../utils/id';
 import { generateTimeSlots, minutesToTime, timeToMinutes } from '../../utils/time';
 
 interface ScheduleWizardModalProps {
   mode: 'create' | 'edit';
+  weekStartsOn?: WeekStartId;
   initialSchedule?: Schedule;
   onSubmit: (data: {
     name: string;
@@ -20,6 +22,7 @@ interface ScheduleWizardModalProps {
 
 export function ScheduleWizardModal({
   mode,
+  weekStartsOn = 'monday',
   initialSchedule,
   onSubmit,
   onClose,
@@ -185,7 +188,11 @@ export function ScheduleWizardModal({
               Active Days
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {DAYS_OF_WEEK.map((day) => {
+              {orderDaysForWeekStart(
+                DAYS_OF_WEEK.map((d) => d.index),
+                weekStartsOn
+              ).map((dayIdx) => {
+                const day = DAYS_OF_WEEK.find((d) => d.index === dayIdx)!;
                 const active = activeDays.includes(day.index);
                 return (
                   <button

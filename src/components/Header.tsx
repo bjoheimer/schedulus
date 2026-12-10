@@ -14,19 +14,24 @@ import {
   FolderSync,
   GraduationCap,
   HardDrive,
-  Moon,
   PanelLeft,
   Plus,
   Redo2,
+  Settings,
   Settings2,
   Sparkles,
-  Sun,
   Trash2,
   Undo2,
   Upload,
 } from 'lucide-react';
 import type { StorageInfo } from '../hooks/useSchedules';
-import type { AppView, ModuleItem, Schedule, ScheduleEvent } from '../types/schedule';
+import type {
+  AppView,
+  ModuleItem,
+  Schedule,
+  ScheduleEvent,
+  TimeFormatId,
+} from '../types/schedule';
 import type { ConflictPair } from '../utils/overlap';
 import { ConflictPopover } from './modals/ConflictPopover';
 
@@ -38,11 +43,11 @@ interface HeaderProps {
   sameDayExamCollisions: number;
   conflicts: ConflictPair[];
   storageInfo: StorageInfo;
+  timeFormat: TimeFormatId;
   canUndo: boolean;
   canRedo: boolean;
-  darkMode: boolean;
   onChangeView: (view: AppView) => void;
-  onToggleDarkMode: () => void;
+  onOpenSettings: () => void;
   onToggleSidebar: () => void;
   onSelectSchedule: (id: string) => void;
   onNewSchedule: () => void;
@@ -71,11 +76,11 @@ export function Header({
   sameDayExamCollisions,
   conflicts,
   storageInfo,
+  timeFormat,
   canUndo,
   canRedo,
-  darkMode,
   onChangeView,
-  onToggleDarkMode,
+  onOpenSettings,
   onToggleSidebar,
   onSelectSchedule,
   onNewSchedule,
@@ -413,6 +418,7 @@ export function Header({
                     <ConflictPopover
                       conflicts={conflicts}
                       modules={modules}
+                      timeFormat={timeFormat}
                       onSelectEvent={onSelectEvent}
                       onAutoResolve={onAutoResolveConflicts}
                       onClose={() => setConflictsOpen(false)}
@@ -554,11 +560,12 @@ export function Header({
 
           <button
             type="button"
-            onClick={onToggleDarkMode}
-            title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={onOpenSettings}
+            title="Settings"
+            aria-label="Open settings"
             className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
-            {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            <Settings className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>

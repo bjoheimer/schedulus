@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Calendar, Plus, Trash2, X } from 'lucide-react';
-import type { AppView, Schedule } from '../../types/schedule';
+import type { AppSettings, AppView, Schedule } from '../../types/schedule';
 import { formatReadableDate, getActiveExams, getTodayIsoDate } from '../../utils/exams';
 import {
   type HolidayExclusion,
@@ -20,6 +20,7 @@ interface StoredScheduleIcsPrefs {
 
 interface CalendarExportModalProps {
   schedule: Schedule;
+  settings: AppSettings;
   activeView: AppView;
   onExport: (options: IcsExportOptions) => void;
   onClose: () => void;
@@ -51,6 +52,7 @@ function savePrefs(scheduleId: string, prefs: StoredScheduleIcsPrefs): void {
 
 export function CalendarExportModal({
   schedule,
+  settings,
   activeView,
   onExport,
   onClose,
@@ -329,8 +331,11 @@ export function CalendarExportModal({
                       >
                         <span className="font-medium tabular-nums">
                           {h.startDate === h.endDate
-                            ? formatReadableDate(h.startDate, { includeYear: true })
-                            : `${formatReadableDate(h.startDate)} – ${formatReadableDate(h.endDate, { includeYear: true })}`}
+                            ? formatReadableDate(h.startDate, {
+                                includeYear: true,
+                                dateFormat: settings.dateFormat,
+                              })
+                            : `${formatReadableDate(h.startDate, { dateFormat: settings.dateFormat })} – ${formatReadableDate(h.endDate, { includeYear: true, dateFormat: settings.dateFormat })}`}
                         </span>
                         {h.label && (
                           <span className="text-slate-400">· {h.label}</span>

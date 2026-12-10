@@ -7,6 +7,7 @@ import {
   MODULE_COLOR_ORDER,
 } from '../../constants/colors';
 import type {
+  AppSettings,
   ExamEntry,
   ModuleColorId,
   ModuleItem,
@@ -17,6 +18,7 @@ import { formatTimeRange } from '../../utils/time';
 
 interface ModuleModalProps {
   mode: 'create' | 'edit';
+  settings: AppSettings;
   initialModule?: ModuleItem;
   moduleEvents?: ScheduleEvent[];
   onSubmit: (data: {
@@ -34,6 +36,7 @@ interface ModuleModalProps {
 
 export function ModuleModal({
   mode,
+  settings,
   initialModule,
   moduleEvents = [],
   onSubmit,
@@ -180,7 +183,7 @@ export function ModuleModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Credits / ECTS
+                {settings.creditUnit}
               </label>
               <input
                 type="number"
@@ -363,7 +366,12 @@ export function ModuleModal({
                         </span>
                         <span className="text-slate-500 dark:text-slate-400">
                           {' '}
-                          · {day} {formatTimeRange(evt.startMinutes, evt.endMinutes)}
+                          · {day}{' '}
+                          {formatTimeRange(
+                            evt.startMinutes,
+                            evt.endMinutes,
+                            settings.timeFormat
+                          )}
                           {evt.location ? ` · ${evt.location}` : ''}
                         </span>
                       </button>

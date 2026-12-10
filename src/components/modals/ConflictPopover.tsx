@@ -1,12 +1,13 @@
 import { AlertTriangle, Sparkles, X } from 'lucide-react';
 import { DAYS_OF_WEEK, MODULE_COLORS } from '../../constants/colors';
-import type { ModuleItem, ScheduleEvent } from '../../types/schedule';
+import type { ModuleItem, ScheduleEvent, TimeFormatId } from '../../types/schedule';
 import type { ConflictPair } from '../../utils/overlap';
 import { formatTimeRange } from '../../utils/time';
 
 interface ConflictPopoverProps {
   conflicts: ConflictPair[];
   modules: ModuleItem[];
+  timeFormat: TimeFormatId;
   onSelectEvent: (evt: ScheduleEvent) => void;
   onAutoResolve: () => void;
   onClose: () => void;
@@ -15,6 +16,7 @@ interface ConflictPopoverProps {
 export function ConflictPopover({
   conflicts,
   modules,
+  timeFormat,
   onSelectEvent,
   onAutoResolve,
   onClose,
@@ -78,7 +80,11 @@ export function ConflictPopover({
                     <span className="truncate">{conflict.eventA.title}</span>
                   </span>
                   <span className="ml-2 shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
-                    {formatTimeRange(conflict.eventA.startMinutes, conflict.eventA.endMinutes)}
+                    {formatTimeRange(
+                      conflict.eventA.startMinutes,
+                      conflict.eventA.endMinutes,
+                      timeFormat
+                    )}
                   </span>
                 </button>
                 <button
@@ -97,7 +103,11 @@ export function ConflictPopover({
                     <span className="truncate">{conflict.eventB.title}</span>
                   </span>
                   <span className="ml-2 shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
-                    {formatTimeRange(conflict.eventB.startMinutes, conflict.eventB.endMinutes)}
+                    {formatTimeRange(
+                      conflict.eventB.startMinutes,
+                      conflict.eventB.endMinutes,
+                      timeFormat
+                    )}
                   </span>
                 </button>
               </div>

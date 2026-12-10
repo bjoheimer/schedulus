@@ -1,4 +1,4 @@
-import type { ScheduleEvent, TimeSlot } from '../types/schedule';
+import type { ScheduleEvent, TimeFormatId, TimeSlot } from '../types/schedule';
 
 /**
  * Parses an "HH:MM" string into minutes from midnight (0..1440).
@@ -13,7 +13,7 @@ export function timeToMinutes(hhmm: string): number {
 }
 
 /**
- * Formats minutes from midnight into "HH:MM".
+ * Formats minutes from midnight into "HH:MM" (24h, for inputs/ISO).
  */
 export function minutesToTime(minutes: number): string {
   const clamped = Math.min(1440, Math.max(0, Math.round(minutes)));
@@ -22,8 +22,38 @@ export function minutesToTime(minutes: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export function formatTimeRange(startMinutes: number, endMinutes: number): string {
-  return `${minutesToTime(startMinutes)} – ${minutesToTime(endMinutes)}`;
+/**
+ * Formats minutes from midnight for display in 24h ("14:15") or 12h ("2:15 PM").
+ */
+export function formatDisplayTime(
+  minutes: number,
+  timeFormat: TimeFormatId = '24h'
+): string {
+  if (timeFormat === '24h') {
+    return minutesToTime(minutes);
+  }
+  const clamped = Math.min(1439, Math.max(0, Math.round(minutes)));
+  const h24 = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+export function formatTimeString(
+  hhmm: string,
+  timeFormat: TimeFormatId = '24h'
+): string {
+  if (!hhmm.trim()) return '';
+  return formatDisplayTime(timeToMinutes(hhmm), timeFormat);
+}
+
+export function formatTimeRange(
+  startMinutes: number,
+  endMinutes: number,
+  timeFormat: TimeFormatId = '24h'
+): string {
+  return `${formatDisplayTime(startMinutes, timeFormat)} – ${formatDisplayTime(endMinutes, timeFormat)}`;
 }
 
 export function formatDurationHours(totalMinutes: number): string {

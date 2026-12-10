@@ -1,5 +1,27 @@
 export type AppView = 'timetable' | 'exams';
 
+export type DateFormatId = 'eu' | 'us' | 'iso';
+export type TimeFormatId = '24h' | '12h';
+export type WeekStartId = 'monday' | 'sunday';
+export type CreditUnitId = 'ECTS' | 'Credits' | 'CP' | 'LP';
+export type PdfPaperSizeId = 'a4' | 'letter';
+export type ThemePreference = 'light' | 'dark' | 'system';
+
+export interface PrepThresholds {
+  tightMaxDays: number;
+  comfortableMinDays: number;
+}
+
+export interface AppSettings {
+  dateFormat: DateFormatId;
+  timeFormat: TimeFormatId;
+  weekStartsOn: WeekStartId;
+  creditUnit: CreditUnitId;
+  pdfPaperSize: PdfPaperSizeId;
+  theme: ThemePreference;
+  prepThresholds: PrepThresholds;
+}
+
 export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = Monday ... 6 = Sunday
 
 export type ModuleColorId =

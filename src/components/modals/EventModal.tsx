@@ -6,7 +6,9 @@ import {
   MODULE_COLORS,
   MODULE_COLOR_ORDER,
 } from '../../constants/colors';
+import { orderDaysForWeekStart } from '../../constants/settings';
 import type {
+  AppSettings,
   DayOfWeek,
   EventKind,
   ExamEntry,
@@ -16,7 +18,12 @@ import type {
 } from '../../types/schedule';
 import { formatReadableDate } from '../../utils/exams';
 import { eventsOverlap } from '../../utils/overlap';
-import { formatTimeRange, minutesToTime, timeToMinutes } from '../../utils/time';
+import {
+  formatTimeRange,
+  formatTimeString,
+  minutesToTime,
+  timeToMinutes,
+} from '../../utils/time';
 
 export interface EventModalDraft {
   event?: ScheduleEvent;
@@ -30,6 +37,7 @@ export interface EventModalDraft {
 
 interface EventModalProps {
   schedule: Schedule;
+  settings: AppSettings;
   draft: EventModalDraft;
   onSave: (data: {
     moduleId: string | null;
@@ -51,6 +59,7 @@ interface EventModalProps {
 
 export function EventModal({
   schedule,
+  settings,
   draft,
   onSave,
   onDelete,
@@ -320,8 +329,12 @@ export function EventModal({
               Day of Week
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {DAYS_OF_WEEK.filter((d) => schedule.activeDays.includes(d.index)).map(
-                (d) => (
+              {orderDaysForWeekStart(
+                schedule.activeDays,
+                settings.weekStartsOn
+              ).map((dayIdx) => {
+                const d = DAYS_OF_WEEK.find((item) => item.index === dayIdx)!;
+                return (
                   <button
                     key={d.index}
                     type="button"
@@ -334,8 +347,8 @@ export function EventModal({
                   >
                     {d.short}
                   </button>
-                )
-              )}
+                );
+              })}
             </div>
           </div>
 
@@ -396,7 +409,11 @@ export function EventModal({
                             : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
-                        {formatTimeRange(slot.startMinutes, slot.endMinutes)}
+                        {formatTimeRange(
+                          slot.startMinutes,
+                          slot.endMinutes,
+                          settings.timeFormat
+                        )}
                       </div>
                     </button>
                   );
@@ -500,11 +517,16 @@ export function EventModal({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] text-slate-700 dark:text-slate-200"
                     >
                       <span className="font-semibold tabular-nums">
-                        {formatReadableDate(ex.date, { includeYear: true })}
+                        {formatReadableDate(ex.date, {
+                          includeYear: true,
+                          dateFormat: settings.dateFormat,
+                        })}
                       </span>
                       <span className="text-slate-500 dark:text-slate-400">
                         · {ex.label}
-                        {ex.startTime ? ` (${ex.startTime})` : ''}
+                        {ex.startTime
+                          ? ` (${formatTimeString(ex.startTime, settings.timeFormat)})`
+                          : ''}
                       </span>
                       {onDeleteModuleExam && (
                         <button

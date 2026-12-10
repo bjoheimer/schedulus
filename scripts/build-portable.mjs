@@ -105,7 +105,11 @@ function readDataFile(filePath) {
   return {
     exists: true,
     filePath,
-    data: { activeScheduleId, schedules: parsed.schedules },
+    data: {
+      activeScheduleId,
+      schedules: parsed.schedules,
+      settings: parsed.settings || undefined,
+    },
   };
 }
 
@@ -122,6 +126,7 @@ function writeDataFile(filePath, state) {
     exportedAt: new Date().toISOString(),
     activeScheduleId: state.activeScheduleId || '',
     schedules: state.schedules,
+    ...(state.settings ? { settings: state.settings } : {}),
   };
   const tmpPath = filePath + '.tmp';
   fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf8');

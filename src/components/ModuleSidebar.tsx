@@ -11,7 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_KIND_MAP, MODULE_COLORS } from '../constants/colors';
+import { formatCreditBadge } from '../constants/settings';
 import type {
+  AppSettings,
   AppView,
   ModuleItem,
   QuickPlaceState,
@@ -23,6 +25,7 @@ import { formatDurationHours, formatTimeRange } from '../utils/time';
 
 interface ModuleSidebarProps {
   schedule: Schedule;
+  settings: AppSettings;
   activeView: AppView;
   quickPlace: QuickPlaceState;
   isOpenMobile: boolean;
@@ -38,6 +41,7 @@ interface ModuleSidebarProps {
 
 export function ModuleSidebar({
   schedule,
+  settings,
   activeView,
   quickPlace,
   isOpenMobile,
@@ -127,7 +131,7 @@ export function ModuleSidebar({
             </span>
             {totalCredits > 0 && (
               <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                · {totalCredits} ECTS
+                · {formatCreditBadge(totalCredits, settings.creditUnit)}
               </span>
             )}
           </div>
@@ -257,7 +261,9 @@ export function ModuleSidebar({
                       </span>
                     )}
                     <span>{summarizeModuleEvents(mod.id)}</span>
-                    {mod.credits !== undefined && <span>· {mod.credits} cr</span>}
+                    {mod.credits !== undefined && (
+                      <span>· {formatCreditBadge(mod.credits, settings.creditUnit)}</span>
+                    )}
                   </div>
                   {(modExams.length > 0 || mod.description) && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-medium text-slate-500 dark:text-slate-400">
@@ -266,8 +272,10 @@ export function ModuleSidebar({
                           <GraduationCap className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />
                           <span>
                             {modExams.length === 1
-                              ? formatReadableDate(modExams[0].date)
-                              : `${modExams.length} exams (${formatReadableDate(modExams[0].date)}…)`}
+                              ? formatReadableDate(modExams[0].date, {
+                                  dateFormat: settings.dateFormat,
+                                })
+                              : `${modExams.length} exams (${formatReadableDate(modExams[0].date, { dateFormat: settings.dateFormat })}…)`}
                           </span>
                         </span>
                       )}
@@ -360,7 +368,12 @@ export function ModuleSidebar({
                       {evt.title}
                     </span>
                     <span className="shrink-0 text-[11px] tabular-nums text-slate-400">
-                      {day} {formatTimeRange(evt.startMinutes, evt.endMinutes)}
+                      {day}{' '}
+                      {formatTimeRange(
+                        evt.startMinutes,
+                        evt.endMinutes,
+                        settings.timeFormat
+                      )}
                     </span>
                   </button>
                 );

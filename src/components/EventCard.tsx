@@ -1,6 +1,6 @@
 import { AlertTriangle, MapPin, X } from 'lucide-react';
 import { EVENT_KIND_MAP, MODULE_COLORS } from '../constants/colors';
-import type { ModuleItem, ScheduleEvent } from '../types/schedule';
+import type { ModuleItem, ScheduleEvent, TimeFormatId } from '../types/schedule';
 import type { PositionedEvent } from '../utils/overlap';
 import { formatTimeRange } from '../utils/time';
 
@@ -12,6 +12,7 @@ interface EventCardProps {
   pxPerMinute: number;
   quickPlaceActive: boolean;
   darkMode: boolean;
+  timeFormat: TimeFormatId;
   onClick: (evt: ScheduleEvent) => void;
   onDelete: (eventId: string) => void;
 }
@@ -24,6 +25,7 @@ export function EventCard({
   pxPerMinute,
   quickPlaceActive,
   darkMode,
+  timeFormat,
   onClick,
   onDelete,
 }: EventCardProps) {
@@ -147,7 +149,7 @@ export function EventCard({
               {columnCount > 1 ? kindMeta?.shortLabel : kindMeta?.label}
             </span>
             <span className="tabular-nums">
-              · {formatTimeRange(event.startMinutes, event.endMinutes)}
+              · {formatTimeRange(event.startMinutes, event.endMinutes, timeFormat)}
             </span>
             {isCustomTime && (
               <span className="rounded bg-black/10 dark:bg-white/15 px-1 py-0 text-[9px] font-semibold uppercase tracking-wide">
