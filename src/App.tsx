@@ -9,6 +9,7 @@ import { TimetableGrid } from './components/TimetableGrid';
 import { CalendarExportModal } from './components/modals/CalendarExportModal';
 import { EventModal, type EventModalDraft } from './components/modals/EventModal';
 import { ExamModal, type ExamModalDraft } from './components/modals/ExamModal';
+import { LegalModal, type LegalTab } from './components/modals/LegalModal';
 import { ModuleModal } from './components/modals/ModuleModal';
 import { OptimizerModal } from './components/modals/OptimizerModal';
 import { ScheduleWizardModal } from './components/modals/ScheduleWizardModal';
@@ -109,6 +110,7 @@ export function App() {
   const [optimizerScope, setOptimizerScope] = useState<OptimizerScope | null>(null);
   const [calendarExportOpen, setCalendarExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -149,6 +151,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (legalTab) {
+          setLegalTab(null);
+          return;
+        }
         if (settingsOpen) {
           setSettingsOpen(false);
           return;
@@ -204,6 +210,7 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    legalTab,
     settingsOpen,
     calendarExportOpen,
     optimizerScope,
@@ -338,6 +345,43 @@ export function App() {
     }
   };
 
+  const legalFooter = (
+    <footer className="sticky left-0 shrink-0 px-3 sm:px-5 pt-2 pb-4">
+      <nav
+        aria-label="Legal and licenses"
+        className="mx-auto flex max-w-[1440px] items-center justify-center gap-3 border-t border-slate-200/70 dark:border-slate-800/80 pt-3 text-[11px] text-slate-400 dark:text-slate-500"
+      >
+        <button
+          type="button"
+          onClick={() => setLegalTab('privacy')}
+          className="hover:text-slate-700 dark:hover:text-slate-200 hover:underline transition-colors"
+        >
+          Privacy Policy
+        </button>
+        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+          ·
+        </span>
+        <button
+          type="button"
+          onClick={() => setLegalTab('impressum')}
+          className="hover:text-slate-700 dark:hover:text-slate-200 hover:underline transition-colors"
+        >
+          Legal Notice
+        </button>
+        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+          ·
+        </span>
+        <button
+          type="button"
+          onClick={() => setLegalTab('licenses')}
+          className="hover:text-slate-700 dark:hover:text-slate-200 hover:underline transition-colors"
+        >
+          Licenses
+        </button>
+      </nav>
+    </footer>
+  );
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Header
@@ -419,80 +463,90 @@ export function App() {
           />
 
           <main className="flex flex-1 flex-col min-w-0 min-h-0">
-            {activeView === 'timetable' ? (
-              <>
-                {quickPlace && quickPlaceModule && (
-                  <QuickPlaceBar
-                    quickPlace={quickPlace}
-                    module={quickPlaceModule}
-                    onChange={setQuickPlace}
-                    onExit={() => setQuickPlace(null)}
-                  />
-                )}
-
-                <TimetableGrid
-                  schedule={activeSchedule}
-                  settings={settings}
-                  layout={layout}
-                  visibleEvents={visibleEvents}
-                  quickPlace={quickPlace}
-                  darkMode={darkMode}
-                  onQuickDropInSlot={handleQuickDropInSlot}
-                  onClickEmptySlot={(day, slot) =>
-                    setEventModalDraft({
-                      day,
-                      slotId: slot.id,
-                      startMinutes: slot.startMinutes,
-                      endMinutes: slot.endMinutes,
-                      customMode: false,
-                    })
-                  }
-                  onClickEvent={(evt) => setEventModalDraft({ event: evt })}
-                  onDeleteEvent={(eventId) => {
-                    deleteEvent(eventId);
-                    showToast('Event removed');
-                  }}
-                  onDropModuleInSlot={handleDropModuleInSlot}
-                  onMoveEventToSlot={handleMoveEventToSlot}
-                  onEditTimeSlots={() => setScheduleModal({ mode: 'edit' })}
-                  onAddCustomEvent={() => setEventModalDraft({ customMode: true })}
-                />
-              </>
-            ) : (
-              <ExamOverview
-                schedule={activeSchedule}
-                settings={settings}
-                darkMode={darkMode}
-                onAddExam={(defaultDate, moduleId) =>
-                  setExamModalDraft({ defaultDate, moduleId })
-                }
-                onEditExam={(mod, exam) =>
-                  setExamModalDraft({ moduleId: mod.id, exam })
-                }
-                onEditModule={(mod) =>
-                  setModuleModal({ mode: 'edit', module: mod })
-                }
+            {activeView === 'timetable' && quickPlace && quickPlaceModule && (
+              <QuickPlaceBar
+                quickPlace={quickPlace}
+                module={quickPlaceModule}
+                onChange={setQuickPlace}
+                onExit={() => setQuickPlace(null)}
               />
             )}
+
+            <div className="flex-1 overflow-auto bg-slate-50/70 dark:bg-slate-950">
+              <div className="flex min-h-full flex-col">
+                <div className="flex-1">
+                  {activeView === 'timetable' ? (
+                    <TimetableGrid
+                      schedule={activeSchedule}
+                      settings={settings}
+                      layout={layout}
+                      visibleEvents={visibleEvents}
+                      quickPlace={quickPlace}
+                      darkMode={darkMode}
+                      onQuickDropInSlot={handleQuickDropInSlot}
+                      onClickEmptySlot={(day, slot) =>
+                        setEventModalDraft({
+                          day,
+                          slotId: slot.id,
+                          startMinutes: slot.startMinutes,
+                          endMinutes: slot.endMinutes,
+                          customMode: false,
+                        })
+                      }
+                      onClickEvent={(evt) => setEventModalDraft({ event: evt })}
+                      onDeleteEvent={(eventId) => {
+                        deleteEvent(eventId);
+                        showToast('Event removed');
+                      }}
+                      onDropModuleInSlot={handleDropModuleInSlot}
+                      onMoveEventToSlot={handleMoveEventToSlot}
+                      onEditTimeSlots={() => setScheduleModal({ mode: 'edit' })}
+                      onAddCustomEvent={() => setEventModalDraft({ customMode: true })}
+                    />
+                  ) : (
+                    <ExamOverview
+                      schedule={activeSchedule}
+                      settings={settings}
+                      darkMode={darkMode}
+                      onAddExam={(defaultDate, moduleId) =>
+                        setExamModalDraft({ defaultDate, moduleId })
+                      }
+                      onEditExam={(mod, exam) =>
+                        setExamModalDraft({ moduleId: mod.id, exam })
+                      }
+                      onEditModule={(mod) =>
+                        setModuleModal({ mode: 'edit', module: mod })
+                      }
+                    />
+                  )}
+                </div>
+                {legalFooter}
+              </div>
+            </div>
           </main>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 max-w-md shadow-xs">
-            <CalendarPlus className="mx-auto h-9 w-9 text-slate-400 mb-3" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              No Schedules Yet
-            </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Create your first semester schedule and configure your university time slots.
-            </p>
-            <button
-              type="button"
-              onClick={() => setScheduleModal({ mode: 'create' })}
-              className="mt-4 rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900"
-            >
-              Create Schedule
-            </button>
+        <div className="flex flex-1 flex-col overflow-auto bg-slate-50/70 dark:bg-slate-950">
+          <div className="flex min-h-full flex-col">
+            <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 max-w-md shadow-xs">
+                <CalendarPlus className="mx-auto h-9 w-9 text-slate-400 mb-3" />
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  No Schedules Yet
+                </h2>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Create your first semester schedule and configure your university time slots.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setScheduleModal({ mode: 'create' })}
+                  className="mt-4 rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 text-xs font-semibold text-white dark:text-slate-900"
+                >
+                  Create Schedule
+                </button>
+              </div>
+            </div>
+            {legalFooter}
           </div>
         </div>
       )}
@@ -660,6 +714,10 @@ export function App() {
           }}
           onClose={() => setSettingsOpen(false)}
         />
+      )}
+
+      {legalTab && (
+        <LegalModal initialTab={legalTab} onClose={() => setLegalTab(null)} />
       )}
 
       {/* Subtle Toast */}

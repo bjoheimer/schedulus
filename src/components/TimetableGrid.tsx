@@ -89,7 +89,7 @@ export function TimetableGrid({
   );
 
   return (
-    <div className="flex-1 overflow-auto bg-slate-50/70 dark:bg-slate-950 p-3 sm:p-5">
+    <div className="p-3 sm:p-5">
       <div className="mx-auto min-w-[680px] max-w-[1440px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
         {/* Top helper strip if no slots configured yet */}
         {schedule.timeSlots.length === 0 && (

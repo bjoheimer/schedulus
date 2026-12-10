@@ -182,7 +182,7 @@ export function ExamOverview({
   };
 
   return (
-    <div className="flex-1 overflow-auto bg-slate-50/70 dark:bg-slate-950 p-3 sm:p-5">
+    <div className="p-3 sm:p-5">
       <div className="mx-auto max-w-[1440px] space-y-4">
         {/* Top 4 Summary Tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

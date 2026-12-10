@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -22,7 +23,16 @@ function schedulusFileStoragePlugin(): Plugin {
   };
 }
 
+const emptyStub = fileURLToPath(new URL('./src/utils/emptyStub.ts', import.meta.url));
+
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss(), schedulusFileStoragePlugin()],
+  resolve: {
+    alias: {
+      canvg: emptyStub,
+      html2canvas: emptyStub,
+      dompurify: emptyStub,
+    },
+  },
 });
