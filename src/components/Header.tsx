@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Calendar,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -9,6 +10,7 @@ import {
   Copy,
   Download,
   FileDown,
+  FileText,
   FolderSync,
   GraduationCap,
   HardDrive,
@@ -57,6 +59,7 @@ interface HeaderProps {
   onAddCustomEvent: () => void;
   onAddExam: () => void;
   onExportPdf: () => void;
+  onExportCalendar: () => void;
   onSelectEvent: (evt: ScheduleEvent) => void;
 }
 
@@ -89,12 +92,15 @@ export function Header({
   onAddCustomEvent,
   onAddExam,
   onExportPdf,
+  onExportCalendar,
   onSelectEvent,
 }: HeaderProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const conflictRef = useRef<HTMLDivElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -104,6 +110,9 @@ export function Header({
       }
       if (conflictRef.current && !conflictRef.current.contains(e.target as Node)) {
         setConflictsOpen(false);
+      }
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -484,14 +493,62 @@ export function Header({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={onExportPdf}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 shadow-xs transition-colors"
-              >
-                <FileDown className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Export PDF</span>
-              </button>
+              {/* Unified Export Dropdown (PDF / Calendar .ics) */}
+              <div className="relative" ref={exportRef}>
+                <button
+                  type="button"
+                  onClick={() => setExportMenuOpen((o) => !o)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 shadow-xs transition-colors"
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Export</span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+                </button>
+
+                {exportMenuOpen && (
+                  <div className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl ring-1 ring-black/5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExportMenuOpen(false);
+                        onExportPdf();
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      <FileText className="h-4 w-4 shrink-0 mt-0.5 text-slate-600 dark:text-slate-300" />
+                      <div>
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          Export PDF
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {activeView === 'exams'
+                            ? 'Exam overview & prep gaps (A4)'
+                            : 'Weekly timetable (A4)'}
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExportMenuOpen(false);
+                        onExportCalendar();
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      <Calendar className="h-4 w-4 shrink-0 mt-0.5 text-indigo-600 dark:text-indigo-400" />
+                      <div>
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          Export Calendar (.ics)
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Apple, Google, Outlook…
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
             </>
           )}
 

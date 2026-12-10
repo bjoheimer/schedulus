@@ -6,6 +6,7 @@ import { Header } from './components/Header';
 import { ModuleSidebar } from './components/ModuleSidebar';
 import { QuickPlaceBar } from './components/QuickPlaceBar';
 import { TimetableGrid } from './components/TimetableGrid';
+import { CalendarExportModal } from './components/modals/CalendarExportModal';
 import { EventModal, type EventModalDraft } from './components/modals/EventModal';
 import { ExamModal, type ExamModalDraft } from './components/modals/ExamModal';
 import { ModuleModal } from './components/modals/ModuleModal';
@@ -25,6 +26,7 @@ import {
   getActiveExams,
 } from './utils/exams';
 import type { OptimizerScope } from './utils/optimizer';
+import { exportScheduleToIcs } from './utils/icsExport';
 import { computeScheduleLayout } from './utils/overlap';
 import { exportExamsToPdf, exportScheduleToPdf } from './utils/pdfExport';
 import {
@@ -91,6 +93,7 @@ export function App() {
   );
   const [examModalDraft, setExamModalDraft] = useState<ExamModalDraft | null>(null);
   const [optimizerScope, setOptimizerScope] = useState<OptimizerScope | null>(null);
+  const [calendarExportOpen, setCalendarExportOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -131,6 +134,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (calendarExportOpen) {
+          setCalendarExportOpen(false);
+          return;
+        }
         if (optimizerScope) {
           setOptimizerScope(null);
           return;
@@ -178,6 +185,7 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    calendarExportOpen,
     optimizerScope,
     examModalDraft,
     eventModalDraft,
@@ -365,6 +373,7 @@ export function App() {
         onAddCustomEvent={() => setEventModalDraft({ customMode: true })}
         onAddExam={() => setExamModalDraft({})}
         onExportPdf={handleExportPdf}
+        onExportCalendar={() => setCalendarExportOpen(true)}
         onSelectEvent={(evt) => setEventModalDraft({ event: evt })}
       />
 
@@ -597,6 +606,19 @@ export function App() {
             );
           }}
           onClose={() => setOptimizerScope(null)}
+        />
+      )}
+
+      {calendarExportOpen && activeSchedule && (
+        <CalendarExportModal
+          schedule={activeSchedule}
+          activeView={activeView}
+          onExport={(options) => {
+            exportScheduleToIcs(activeSchedule, options);
+            setCalendarExportOpen(false);
+            showToast('Calendar (.ics) exported');
+          }}
+          onClose={() => setCalendarExportOpen(false)}
         />
       )}
 
