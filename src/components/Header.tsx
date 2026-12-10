@@ -128,14 +128,14 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
-      <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-5">
+      <div className="flex h-13 sm:h-14 items-center justify-between gap-2 sm:gap-3 px-3 sm:px-5">
         {/* Left: Brand + Schedule Switcher */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           {activeSchedule && (
             <button
               type="button"
               onClick={onToggleSidebar}
-              className="lg:hidden rounded-lg p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="lg:hidden rounded-lg p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               aria-label="Toggle module sidebar"
             >
               <PanelLeft className="h-4 w-4" />
@@ -163,7 +163,7 @@ export function Header({
             <button
               type="button"
               onClick={() => setDropdownOpen((o) => !o)}
-              className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors max-w-[210px] sm:max-w-[270px]"
+              className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors max-w-[155px] sm:max-w-[270px]"
             >
               <span className="truncate">
                 {activeSchedule ? activeSchedule.name : 'No Schedule'}
@@ -172,7 +172,7 @@ export function Header({
             </button>
 
             {dropdownOpen && (
-              <div className="absolute left-0 top-full z-50 mt-2 w-72 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl ring-1 ring-black/5">
+              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl ring-1 ring-black/5">
                 <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Saved Schedules ({schedules.length})
                 </div>
@@ -215,7 +215,7 @@ export function Header({
                               e.stopPropagation();
                               onDeleteSchedule(s.id);
                             }}
-                            className="opacity-0 group-hover:opacity-100 rounded p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 transition-opacity"
+                            className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 rounded p-1.5 sm:p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 transition-opacity"
                             title="Delete schedule"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -339,12 +339,12 @@ export function Header({
           </div>
         </div>
 
-        {/* Center: Timetable / Exams Slide Switch */}
+        {/* Center: Timetable / Exams Slide Switch (desktop) */}
         {activeSchedule && (
           <div
             role="tablist"
             aria-label="Workspace view"
-            className="relative inline-grid grid-cols-2 rounded-full border border-slate-200/90 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 p-0.5 shrink-0"
+            className="relative hidden md:inline-grid grid-cols-2 rounded-full border border-slate-200/90 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 p-0.5 shrink-0"
           >
             <span
               aria-hidden="true"
@@ -463,7 +463,7 @@ export function Header({
                     type="button"
                     onClick={onOptimize}
                     title="Find conflict-free combination with maximum modules"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/40 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/70 transition-colors"
+                    className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/40 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/70 transition-colors"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     <span className="hidden md:inline">Optimize</span>
@@ -512,7 +512,7 @@ export function Header({
                 </button>
 
                 {exportMenuOpen && (
-                  <div className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl ring-1 ring-black/5">
+                  <div className="absolute right-0 top-full z-50 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl ring-1 ring-black/5">
                     <button
                       type="button"
                       onClick={() => {
@@ -563,12 +563,97 @@ export function Header({
             onClick={onOpenSettings}
             title="Settings"
             aria-label="Open settings"
-            className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="rounded-lg border border-slate-200 dark:border-slate-700 p-2 sm:p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <Settings className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
+
+      {/* Mobile Sub-Bar: Workspace Switch + Undo/Redo + Optimize */}
+      {activeSchedule && (
+        <div className="flex md:hidden items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 px-3 py-1.5">
+          <div
+            role="tablist"
+            aria-label="Workspace view (mobile)"
+            className="relative inline-grid grid-cols-2 rounded-full border border-slate-200/90 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 p-0.5 shrink-0"
+          >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-white dark:bg-slate-700 shadow-xs transition-transform duration-200 ease-out ${
+                activeView === 'exams' ? 'translate-x-full' : 'translate-x-0'
+              }`}
+            />
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'timetable'}
+              onClick={() => onChangeView('timetable')}
+              className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                activeView === 'timetable'
+                  ? 'text-slate-900 dark:text-slate-100'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              <span>Timetable</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'exams'}
+              onClick={() => onChangeView('exams')}
+              className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                activeView === 'exams'
+                  ? 'text-slate-900 dark:text-slate-100'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <GraduationCap className="h-3.5 w-3.5" />
+              <span>Exams</span>
+              {activeExamCount > 0 && (
+                <span className="rounded-full bg-slate-200/80 dark:bg-slate-600/80 px-1.5 py-0 text-[10px] font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                  {activeExamCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5">
+              <button
+                type="button"
+                onClick={onUndo}
+                disabled={!canUndo}
+                aria-label="Undo"
+                className="rounded-md p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onRedo}
+                disabled={!canRedo}
+                aria-label="Redo"
+                className="rounded-md p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {activeView === 'timetable' && (
+              <button
+                type="button"
+                onClick={onOptimize}
+                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/40 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Optimize</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }

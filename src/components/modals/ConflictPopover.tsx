@@ -29,7 +29,7 @@ export function ConflictPopover({
   };
 
   return (
-    <div className="absolute right-0 top-full z-50 mt-2 w-80 sm:w-96 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 shadow-xl ring-1 ring-black/5">
+    <div className="fixed inset-x-3 top-16 z-50 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 shadow-xl ring-1 ring-black/5">
       <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-4 py-3">
         <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
           <AlertTriangle className="h-4 w-4" />

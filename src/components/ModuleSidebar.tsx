@@ -103,6 +103,7 @@ export function ModuleSidebar({
 
   const handleCardClick = (mod: ModuleItem) => {
     if (activeView === 'exams') {
+      onCloseMobile();
       onEditModule(mod);
       return;
     }
@@ -115,6 +116,7 @@ export function ModuleSidebar({
         defaultLocation: '',
       });
     }
+    onCloseMobile();
   };
 
   const sidebarContent = (
@@ -164,7 +166,10 @@ export function ModuleSidebar({
         </div>
         <button
           type="button"
-          onClick={onAddModule}
+          onClick={() => {
+            onCloseMobile();
+            onAddModule();
+          }}
           className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
         >
           <Plus className="h-3.5 w-3.5" />
@@ -181,7 +186,10 @@ export function ModuleSidebar({
             </p>
             <button
               type="button"
-              onClick={onAddModule}
+              onClick={() => {
+                onCloseMobile();
+                onAddModule();
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-900"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -226,7 +234,7 @@ export function ModuleSidebar({
                     e.stopPropagation();
                     onToggleModule(mod.id);
                   }}
-                  className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors"
+                  className="mt-0.5 flex h-5 w-5 lg:h-4 lg:w-4 shrink-0 items-center justify-center rounded border transition-colors"
                   style={{
                     borderColor: mod.visible ? theme.swatchHex : '#CBD5E1',
                     backgroundColor: mod.visible ? theme.swatchHex : 'transparent',
@@ -322,8 +330,11 @@ export function ModuleSidebar({
                 >
                   <button
                     type="button"
-                    onClick={() => onEditModule(mod)}
-                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-opacity"
+                    onClick={() => {
+                      onCloseMobile();
+                      onEditModule(mod);
+                    }}
+                    className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100 rounded p-1.5 lg:p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-opacity"
                     title="Edit module"
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -331,12 +342,12 @@ export function ModuleSidebar({
                   <button
                     type="button"
                     onClick={() => onDeleteModule(mod.id)}
-                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 transition-opacity"
+                    className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100 rounded p-1.5 lg:p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 transition-opacity"
                     title="Delete module"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
-                  <GripVertical className="h-3.5 w-3.5 text-slate-300 dark:text-slate-600 cursor-grab" />
+                  <GripVertical className="hidden lg:block h-3.5 w-3.5 text-slate-300 dark:text-slate-600 cursor-grab" />
                 </div>
               </div>
             );
@@ -357,7 +368,10 @@ export function ModuleSidebar({
                   <button
                     key={evt.id}
                     type="button"
-                    onClick={() => onEditEvent(evt)}
+                    onClick={() => {
+                      onCloseMobile();
+                      onEditEvent(evt);
+                    }}
                     className="flex w-full items-center gap-2 rounded-lg border border-slate-200/80 dark:border-slate-800 px-2.5 py-1.5 text-left text-xs hover:border-slate-300 dark:hover:border-slate-700"
                   >
                     <span
@@ -391,15 +405,25 @@ export function ModuleSidebar({
             <strong className="font-medium text-slate-700 dark:text-slate-300">
               preparation gaps
             </strong>
-            . Click a module to edit its exam dates.
+            . <span className="lg:hidden">Tap</span>
+            <span className="hidden lg:inline">Click</span> a module to edit its exam dates.
           </>
         ) : (
           <>
-            Click a module for{' '}
-            <strong className="font-medium text-slate-700 dark:text-slate-300">
-              1-click slot drop
-            </strong>
-            , or drag it directly onto a time slot.
+            <span className="lg:hidden">
+              Tap a module for{' '}
+              <strong className="font-medium text-slate-700 dark:text-slate-300">
+                1-tap slot drop
+              </strong>
+              .
+            </span>
+            <span className="hidden lg:inline">
+              Click a module for{' '}
+              <strong className="font-medium text-slate-700 dark:text-slate-300">
+                1-click slot drop
+              </strong>
+              , or drag it directly onto a time slot.
+            </span>
           </>
         )}
       </div>

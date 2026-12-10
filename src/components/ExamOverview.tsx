@@ -115,9 +115,11 @@ export function ExamOverview({
 
   const [viewYear, setViewYear] = useState(initialYearMonth.year);
   const [viewMonth, setViewMonth] = useState(initialYearMonth.month);
+  const [selectedIsoDate, setSelectedIsoDate] = useState<string | null>(null);
 
   // Jump cleanly to the first exam month whenever switching schedules or first exam appears
   useEffect(() => {
+    setSelectedIsoDate(null);
     if (examMonths.length > 0) {
       setViewYear(examMonths[0].year);
       setViewMonth(examMonths[0].month);
@@ -173,6 +175,7 @@ export function ExamOverview({
     const dt = new Date(Date.UTC(viewYear, viewMonth - 1 + delta, 1));
     setViewYear(dt.getUTCFullYear());
     setViewMonth(dt.getUTCMonth() + 1);
+    setSelectedIsoDate(null);
   };
 
   const formatPrepShort = (days: number | null) => {
@@ -185,8 +188,8 @@ export function ExamOverview({
     <div className="p-3 sm:p-5">
       <div className="mx-auto max-w-[1440px] space-y-4">
         {/* Top 4 Summary Tiles */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-2xs">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
             <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
               Active Exams
             </div>
@@ -202,7 +205,7 @@ export function ExamOverview({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
             <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
               Exam Period
             </div>
@@ -218,7 +221,7 @@ export function ExamOverview({
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
             <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
               Shortest Prep Gap
             </div>
@@ -241,7 +244,7 @@ export function ExamOverview({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 sm:px-4 sm:py-3 shadow-2xs">
             <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
               Avg. Prep Time
             </div>
@@ -440,15 +443,36 @@ export function ExamOverview({
                     <div
                       key={cell.isoDate}
                       onClick={() => {
-                        if (dayExams.length === 0) onAddExam(cell.isoDate);
+                        if (dayExams.length === 0) {
+                          onAddExam(cell.isoDate);
+                        } else if (
+                          typeof window !== 'undefined' &&
+                          window.innerWidth < 640
+                        ) {
+                          if (dayExams.length === 1) {
+                            onEditExam(dayExams[0].module, dayExams[0].exam);
+                          } else {
+                            setSelectedIsoDate((prev) =>
+                              prev === cell.isoDate ? null : cell.isoDate
+                            );
+                          }
+                        }
                       }}
-                      className={`group/day relative min-h-[96px] sm:min-h-[112px] p-1.5 flex flex-col gap-1 transition-colors ${
+                      className={`group/day relative min-h-[58px] sm:min-h-[112px] p-1 sm:p-1.5 flex flex-col gap-1 transition-colors ${
                         cell.inCurrentMonth
                           ? cell.isWeekend
                             ? 'bg-slate-50/40 dark:bg-slate-900/50'
                             : 'bg-white dark:bg-slate-900'
                           : 'bg-slate-50/70 dark:bg-slate-950/60 opacity-50'
-                      } ${dayExams.length === 0 ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40' : ''}`}
+                      } ${
+                        dayExams.length === 0
+                          ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          : 'cursor-pointer sm:cursor-default'
+                      } ${
+                        selectedIsoDate === cell.isoDate
+                          ? 'ring-2 ring-inset ring-indigo-500 sm:ring-0'
+                          : ''
+                      }`}
                     >
                       {/* Day number + Add button */}
                       <div className="flex items-center justify-between">
@@ -470,7 +494,7 @@ export function ExamOverview({
                             e.stopPropagation();
                             onAddExam(cell.isoDate);
                           }}
-                          className="opacity-0 group-hover/day:opacity-100 focus:opacity-100 rounded p-0.5 text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200 transition-opacity"
+                          className="hidden sm:inline-flex opacity-0 group-hover/day:opacity-100 focus:opacity-100 rounded p-0.5 text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200 transition-opacity"
                           title={`Add exam on ${cell.isoDate}`}
                         >
                           <Plus className="h-3 w-3" />
@@ -479,26 +503,68 @@ export function ExamOverview({
 
                       {/* Preparation time ribbon directly on days between exams */}
                       {prepInfo && prepStyles && dayExams.length === 0 && (
-                        <div
-                          title={`Prep day ${prepInfo.dayIndex} of ${prepInfo.totalPrepDays} before ${prepInfo.gap.toExam.module.name} (${formatReadableDate(prepInfo.gap.toExam.exam.date, { dateFormat: settings.dateFormat })})`}
-                          className={`rounded-md border-l-2 px-1.5 py-0.5 text-[10px] font-medium leading-tight ${prepStyles.bar}`}
-                        >
-                          {showPrepLabel ? (
-                            <span className="block truncate">
-                              → {prepInfo.totalPrepDays}d prep:{' '}
-                              {prepInfo.gap.toExam.module.shortCode ||
-                                prepInfo.gap.toExam.module.name}
-                            </span>
-                          ) : (
-                            <span className="block truncate opacity-75 tabular-nums">
-                              Prep {prepInfo.dayIndex}/{prepInfo.totalPrepDays}
+                        <>
+                          <div
+                            className={`sm:hidden h-1.5 w-full rounded-full ${prepStyles.dot}`}
+                            title={`Prep day ${prepInfo.dayIndex} of ${prepInfo.totalPrepDays}`}
+                          />
+                          <div
+                            title={`Prep day ${prepInfo.dayIndex} of ${prepInfo.totalPrepDays} before ${prepInfo.gap.toExam.module.name} (${formatReadableDate(prepInfo.gap.toExam.exam.date, { dateFormat: settings.dateFormat })})`}
+                            className={`hidden sm:block rounded-md border-l-2 px-1.5 py-0.5 text-[10px] font-medium leading-tight ${prepStyles.bar}`}
+                          >
+                            {showPrepLabel ? (
+                              <span className="block truncate">
+                                → {prepInfo.totalPrepDays}d prep:{' '}
+                                {prepInfo.gap.toExam.module.shortCode ||
+                                  prepInfo.gap.toExam.module.name}
+                              </span>
+                            ) : (
+                              <span className="block truncate opacity-75 tabular-nums">
+                                Prep {prepInfo.dayIndex}/{prepInfo.totalPrepDays}
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      )}
+
+                      {/* Mobile Compact Exam Indicators */}
+                      {dayExams.length > 0 && (
+                        <div className="sm:hidden flex flex-col gap-0.5">
+                          {dayExams.slice(0, 2).map((item) => {
+                            const theme = MODULE_COLORS[item.module.color];
+                            return (
+                              <div
+                                key={item.exam.id}
+                                style={{
+                                  backgroundColor: darkMode
+                                    ? theme.darkBgHex
+                                    : theme.bgHex,
+                                  color: darkMode ? theme.darkTextHex : theme.textHex,
+                                }}
+                                className={`flex items-center gap-1 rounded px-1 py-0.5 text-[9px] font-semibold leading-none ${
+                                  hasCollision ? 'ring-1 ring-rose-500/80' : ''
+                                }`}
+                              >
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: theme.swatchHex }}
+                                />
+                                <span className="truncate">
+                                  {item.module.shortCode || item.module.name}
+                                </span>
+                              </div>
+                            );
+                          })}
+                          {dayExams.length > 2 && (
+                            <span className="text-[9px] font-semibold text-rose-600 dark:text-rose-400 leading-none px-0.5">
+                              +{dayExams.length - 2} more
                             </span>
                           )}
                         </div>
                       )}
 
-                      {/* Exam Chips */}
-                      <div className="space-y-1">
+                      {/* Desktop Exam Chips */}
+                      <div className="hidden sm:block space-y-1">
                         {dayExams.map((item) => {
                           const theme = MODULE_COLORS[item.module.color];
                           return (
@@ -557,8 +623,61 @@ export function ExamOverview({
                 })}
               </div>
 
+              {/* Mobile Selected Multi-Exam Day Banner */}
+              {selectedIsoDate && (examsByDate.get(selectedIsoDate)?.length ?? 0) > 0 && (
+                <div className="sm:hidden border-t border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 px-3 py-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {formatReadableDate(selectedIsoDate, {
+                        dateFormat: settings.dateFormat,
+                        weekday: 'short',
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onAddExam(selectedIsoDate)}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {(examsByDate.get(selectedIsoDate) ?? []).map((item) => {
+                      const theme = MODULE_COLORS[item.module.color];
+                      return (
+                        <button
+                          key={item.exam.id}
+                          type="button"
+                          onClick={() => onEditExam(item.module, item.exam)}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-2 text-left text-xs"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: theme.swatchHex }}
+                            />
+                            <span className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                              {item.module.name}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
+                              · {item.exam.label}
+                            </span>
+                          </span>
+                          {item.exam.startTime && (
+                            <span className="shrink-0 tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                              {formatTimeString(item.exam.startTime, settings.timeFormat)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Legend */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 px-4 py-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 px-3 sm:px-4 py-2.5 text-[11px] text-slate-500 dark:text-slate-400">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="font-medium text-slate-700 dark:text-slate-300">
                     Prep Time:
@@ -581,7 +700,8 @@ export function ExamOverview({
                     Comfortable ({settings.prepThresholds.comfortableMinDays}d+)
                   </span>
                 </div>
-                <span>Click any day to add an exam</span>
+                <span className="sm:hidden">Tap any day to add or inspect</span>
+                <span className="hidden sm:inline">Click any day to add an exam</span>
               </div>
             </section>
 

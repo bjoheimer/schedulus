@@ -122,7 +122,7 @@ export function EventCard({
             {isConflicting && (
               <span className="inline-flex items-center gap-0.5 rounded bg-rose-600 px-1 py-0.2 text-[9px] font-bold uppercase tracking-wide text-white shadow-2xs">
                 <AlertTriangle className="h-2.5 w-2.5" />
-                {columnCount === 1 && <span className="hidden sm:inline">Overlap</span>}
+                {columnCount === 1 && <span>Overlap</span>}
               </span>
             )}
             {!quickPlaceActive && (
@@ -132,7 +132,7 @@ export function EventCard({
                   e.stopPropagation();
                   onDelete(event.id);
                 }}
-                className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/15 transition-opacity"
+                className="hidden sm:inline-flex opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/15 transition-opacity"
                 aria-label={`Remove ${event.title}`}
                 title="Remove event"
               >

@@ -346,7 +346,7 @@ export function App() {
   };
 
   const legalFooter = (
-    <footer className="sticky left-0 shrink-0 px-3 sm:px-5 pt-2 pb-4">
+    <footer className="sticky left-0 shrink-0 px-3 sm:px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <nav
         aria-label="Legal and licenses"
         className="mx-auto flex max-w-[1440px] items-center justify-center gap-3 border-t border-slate-200/70 dark:border-slate-800/80 pt-3 text-[11px] text-slate-400 dark:text-slate-500"
@@ -383,7 +383,7 @@ export function App() {
   );
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Header
         schedules={schedules}
         activeSchedule={activeSchedule}
@@ -722,7 +722,7 @@ export function App() {
 
       {/* Subtle Toast */}
       {toast && (
-        <div className="pointer-events-none fixed bottom-4 right-4 z-50 rounded-xl bg-slate-900 dark:bg-slate-100 px-3.5 py-2 text-xs font-medium text-white dark:text-slate-900 shadow-lg">
+        <div className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-4 sm:inset-x-auto sm:right-4 z-50 rounded-xl bg-slate-900 dark:bg-slate-100 px-3.5 py-2 text-center sm:text-left text-xs font-medium text-white dark:text-slate-900 shadow-lg">
           {toast}
         </div>
       )}
