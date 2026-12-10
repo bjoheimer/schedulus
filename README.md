@@ -29,3 +29,6 @@ npm run dev
 - `npm run test` — Run unit tests (Vitest)
 - `npm run build` — Build production bundle
 - `npm run build:exe` — Build standalone portable executable in `release/`
+
+---
+[MIT License](./LICENSE) • [Impressum](./IMPRESSUM.md)
