@@ -23,5 +23,6 @@ function schedulusFileStoragePlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss(), schedulusFileStoragePlugin()],
 });

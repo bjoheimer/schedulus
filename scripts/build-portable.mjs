@@ -321,28 +321,47 @@ if (process.platform === 'darwin') {
   }
 }
 
+if (process.platform === 'win32' && fs.existsSync(targetExePath)) {
+  fs.rmSync(targetExePath, { force: true });
+}
 fs.renameSync(stagedExePath, targetExePath);
 
 fs.rmSync(buildTmpDir, { recursive: true, force: true });
 
+const platformInstructions =
+  process.platform === 'win32'
+    ? `How to run (Windows):
+  Double-click "${exeName}" (or run .\\${exeName} in PowerShell / Command Prompt).
+  If Windows SmartScreen appears because the binary is unsigned, click
+  "More info" -> "Run anyway".`
+    : process.platform === 'darwin'
+      ? `How to run (macOS):
+  Open Terminal in this folder and run:
+    chmod +x ./${exeName} && ./${exeName}
+  If macOS Gatekeeper blocks the unsigned binary on first launch, run:
+    xattr -d com.apple.quarantine ./${exeName}
+  or Right-click -> Open.`
+      : `How to run (Linux):
+  Open a terminal in this folder and run:
+    chmod +x ./${exeName} && ./${exeName}`;
+
 const readmeText = `Schedulus — Portable Semester Schedule Planner
 ==============================================
 
-How to run:
-  ./${exeName}
+${platformInstructions}
 
 What happens when you run it:
   1. Starts a local web server (default http://127.0.0.1:5173) and opens your browser.
-  2. Automatically reads and saves all schedules to "schedulus-data.json"
+  2. Automatically reads and saves all schedules & settings to "schedulus-data.json"
      right next to this executable.
 
 Sharing / USB transfer:
-  - Copy both "${exeName}" and "schedulus-data.json" onto a USB stick or archive
-    to move your app + schedules to another Linux x64 machine.
-  - Or share just "schedulus-data.json" and import it via the Schedule menu ->
-    "Import / Merge File (.json)".
+  - Copy both "${exeName}" and "schedulus-data.json" onto a USB stick or folder
+    to move your app + schedules to another machine running the same OS.
+  - Or share just "schedulus-data.json" across any OS and load it via the
+    Schedule menu -> "Import / Merge File (.json)".
 
-Optional flags / env:
+Optional flags / environment variables:
   --no-open                     Do not auto-open the browser
   PORT=5180                     Use a custom port
   SCHEDULUS_DATA_FILE=/path     Use a custom path for schedulus-data.json
