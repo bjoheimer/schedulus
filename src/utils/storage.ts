@@ -1,5 +1,10 @@
 import { normalizeSettings } from '../constants/settings';
-import type { AppSettings, Schedule } from '../types/schedule';
+import type { AppSettings, EventKind, Schedule } from '../types/schedule';
+import {
+  VALID_EVENT_KINDS,
+  normalizeGroupName,
+  reconcileModuleSelectedGroups,
+} from './groups';
 import { createId } from './id';
 
 export const STORAGE_KEY = 'schedulus_state_v1';
@@ -42,13 +47,59 @@ function isValidSchedule(value: unknown): value is Schedule {
 }
 
 export function normalizeSchedule(schedule: Schedule): Schedule {
-  return {
-    ...schedule,
-    modules: schedule.modules.map((m) => ({
+  const events = schedule.events.map((evt) => {
+    const normalizedGroup =
+      evt.moduleId !== null ? normalizeGroupName(evt.group) : undefined;
+    if (normalizedGroup) {
+      return { ...evt, group: normalizedGroup };
+    }
+    if ('group' in evt) {
+      const { group: _unused, ...rest } = evt;
+      return rest;
+    }
+    return evt;
+  });
+
+  const modules = schedule.modules.map((m) => {
+    let rawSelected: Partial<Record<EventKind, string>> | undefined;
+    if (m.selectedGroups && typeof m.selectedGroups === 'object') {
+      const cleaned: Partial<Record<EventKind, string>> = {};
+      for (const [k, v] of Object.entries(m.selectedGroups)) {
+        if (!VALID_EVENT_KINDS.has(k as EventKind)) continue;
+        const norm = normalizeGroupName(v);
+        if (norm) {
+          cleaned[k as EventKind] = norm;
+        }
+      }
+      rawSelected = Object.keys(cleaned).length > 0 ? cleaned : undefined;
+    }
+
+    const modEvents = events.filter((e) => e.moduleId === m.id);
+    const reconciledGroups = reconcileModuleSelectedGroups(
+      { ...m, selectedGroups: rawSelected },
+      modEvents
+    );
+
+    const base = {
       ...m,
       description: typeof m.description === 'string' ? m.description : undefined,
       exams: Array.isArray(m.exams) ? m.exams : [],
-    })),
+    };
+
+    if (reconciledGroups) {
+      return { ...base, selectedGroups: reconciledGroups };
+    }
+    if ('selectedGroups' in base) {
+      const { selectedGroups: _unused, ...rest } = base;
+      return rest;
+    }
+    return base;
+  });
+
+  return {
+    ...schedule,
+    modules,
+    events,
   };
 }
 

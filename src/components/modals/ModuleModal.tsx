@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { FileText, GraduationCap, Plus, Trash2, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Check, FileText, GraduationCap, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   DAYS_OF_WEEK,
   EVENT_KIND_MAP,
@@ -8,11 +8,16 @@ import {
 } from '../../constants/colors';
 import type {
   AppSettings,
+  EventKind,
   ExamEntry,
   ModuleColorId,
   ModuleItem,
   ScheduleEvent,
 } from '../../types/schedule';
+import {
+  getEffectiveSelectedGroups,
+  normalizeGroupName,
+} from '../../utils/groups';
 import { createId } from '../../utils/id';
 import { formatTimeRange } from '../../utils/time';
 
@@ -31,6 +36,14 @@ interface ModuleModalProps {
   }) => void;
   onEditEvent?: (evt: ScheduleEvent) => void;
   onDeleteEvent?: (eventId: string) => void;
+  onSelectModuleGroup?: (moduleId: string, kind: EventKind, group: string) => void;
+  onRenameModuleGroup?: (
+    moduleId: string,
+    kind: EventKind,
+    oldGroup: string,
+    newGroup: string
+  ) => void;
+  onDeleteModuleGroup?: (moduleId: string, kind: EventKind, group: string) => void;
   onClose: () => void;
 }
 
@@ -42,6 +55,9 @@ export function ModuleModal({
   onSubmit,
   onEditEvent,
   onDeleteEvent,
+  onSelectModuleGroup,
+  onRenameModuleGroup,
+  onDeleteModuleGroup,
   onClose,
 }: ModuleModalProps) {
   const [name, setName] = useState(
@@ -67,6 +83,46 @@ export function ModuleModal({
       : []
   );
   const [error, setError] = useState<string | null>(null);
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+
+  const sessionStructure = useMemo(() => {
+    const fixedEvents: ScheduleEvent[] = [];
+    const byKind = new Map<EventKind, Map<string, ScheduleEvent[]>>();
+    for (const evt of moduleEvents) {
+      const grp = normalizeGroupName(evt.group);
+      if (!grp) {
+        fixedEvents.push(evt);
+        continue;
+      }
+      let grpMap = byKind.get(evt.kind);
+      if (!grpMap) {
+        grpMap = new Map<string, ScheduleEvent[]>();
+        byKind.set(evt.kind, grpMap);
+      }
+      const list = grpMap.get(grp);
+      if (list) list.push(evt);
+      else grpMap.set(grp, [evt]);
+    }
+    return {
+      fixedEvents,
+      groupedCategories: Array.from(byKind.entries()).map(([kind, grpMap]) => ({
+        kind,
+        groups: Array.from(grpMap.entries()).map(([name, evts]) => ({
+          name,
+          events: evts,
+        })),
+      })),
+    };
+  }, [moduleEvents]);
+
+  const effectiveGroups = useMemo(
+    () =>
+      initialModule
+        ? getEffectiveSelectedGroups(initialModule, moduleEvents)
+        : {},
+    [initialModule, moduleEvents]
+  );
 
   const addExamRow = () => {
     setExams((prev) => [
@@ -343,53 +399,254 @@ export function ModuleModal({
             )}
           </div>
 
-          {mode === 'edit' && moduleEvents.length > 0 && (
-            <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
-              <div className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+          {mode === 'edit' && initialModule && moduleEvents.length > 0 && (
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2.5">
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Scheduled Sessions ({moduleEvents.length})
               </div>
-              <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                {moduleEvents.map((evt) => {
-                  const day = DAYS_OF_WEEK.find((d) => d.index === evt.day)?.short;
-                  const kind = EVENT_KIND_MAP[evt.kind]?.label ?? evt.kind;
-                  return (
-                    <div
-                      key={evt.id}
-                      className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 px-2.5 py-1.5 text-xs"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onEditEvent?.(evt)}
-                        className="flex-1 text-left truncate hover:underline"
-                      >
-                        <span className="font-medium text-slate-800 dark:text-slate-100">
-                          {kind}
-                        </span>
-                        <span className="text-slate-500 dark:text-slate-400">
-                          {' '}
-                          · {day}{' '}
-                          {formatTimeRange(
-                            evt.startMinutes,
-                            evt.endMinutes,
-                            settings.timeFormat
-                          )}
-                          {evt.location ? ` · ${evt.location}` : ''}
-                        </span>
-                      </button>
-                      {onDeleteEvent && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteEvent(evt.id)}
-                          className="ml-2 rounded p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600"
-                          title="Delete session"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+
+              {sessionStructure.fixedEvents.length > 0 && (
+                <div className="space-y-1.5">
+                  {sessionStructure.groupedCategories.length > 0 && (
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Fixed Sessions
                     </div>
-                  );
-                })}
-              </div>
+                  )}
+                  <div className="space-y-1 max-h-36 overflow-y-auto">
+                    {sessionStructure.fixedEvents.map((evt) => {
+                      const day = DAYS_OF_WEEK.find(
+                        (d) => d.index === evt.day
+                      )?.short;
+                      const kind = EVENT_KIND_MAP[evt.kind]?.label ?? evt.kind;
+                      return (
+                        <div
+                          key={evt.id}
+                          className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 px-2.5 py-1.5 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onEditEvent?.(evt)}
+                            className="flex-1 text-left truncate hover:underline"
+                          >
+                            <span className="font-medium text-slate-800 dark:text-slate-100">
+                              {kind}
+                            </span>
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {' '}
+                              · {day}{' '}
+                              {formatTimeRange(
+                                evt.startMinutes,
+                                evt.endMinutes,
+                                settings.timeFormat
+                              )}
+                              {evt.location ? ` · ${evt.location}` : ''}
+                            </span>
+                          </button>
+                          {onDeleteEvent && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteEvent(evt.id)}
+                              className="ml-2 rounded p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600"
+                              title="Delete session"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {sessionStructure.groupedCategories.map(({ kind, groups }) => {
+                const kindLabel = EVENT_KIND_MAP[kind]?.label ?? kind;
+                const activeGrp = effectiveGroups[kind];
+                return (
+                  <div key={kind} className="space-y-1.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      {kindLabel} Alternatives ({groups.length} group
+                      {groups.length === 1 ? '' : 's'})
+                    </div>
+                    <div className="space-y-1.5">
+                      {groups.map((grp) => {
+                        const isActive = activeGrp === grp.name;
+                        const rowKey = `${kind}::${grp.name}`;
+                        const isRenaming = renamingKey === rowKey;
+                        return (
+                          <div
+                            key={rowKey}
+                            className={`rounded-xl border p-2 space-y-1.5 transition-colors ${
+                              isActive
+                                ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/40 dark:bg-indigo-950/25'
+                                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              {isRenaming ? (
+                                <div className="flex flex-1 items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={renameDraft}
+                                    onChange={(e) =>
+                                      setRenameDraft(e.target.value)
+                                    }
+                                    placeholder="Group name (empty = Fixed)"
+                                    className="flex-1 min-w-0 rounded-md border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 px-2 py-0.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none"
+                                    autoFocus
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        onRenameModuleGroup?.(
+                                          initialModule.id,
+                                          kind,
+                                          grp.name,
+                                          renameDraft
+                                        );
+                                        setRenamingKey(null);
+                                      } else if (e.key === 'Escape') {
+                                        e.stopPropagation();
+                                        setRenamingKey(null);
+                                      }
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onRenameModuleGroup?.(
+                                        initialModule.id,
+                                        kind,
+                                        grp.name,
+                                        renameDraft
+                                      );
+                                      setRenamingKey(null);
+                                    }}
+                                    className="rounded-md bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white"
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setRenamingKey(null)}
+                                    className="rounded p-0.5 text-slate-400 hover:text-slate-700"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                      {kindLabel} · {grp.name}
+                                    </span>
+                                    <span className="shrink-0 text-[10px] text-slate-500 dark:text-slate-400">
+                                      {grp.events.length} slot
+                                      {grp.events.length === 1 ? '' : 's'}/wk
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {onSelectModuleGroup && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onSelectModuleGroup(
+                                            initialModule.id,
+                                            kind,
+                                            grp.name
+                                          )
+                                        }
+                                        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                                          isActive
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+                                        }`}
+                                      >
+                                        {isActive && (
+                                          <Check className="h-2.5 w-2.5" />
+                                        )}
+                                        <span>
+                                          {isActive ? 'Active' : 'Select'}
+                                        </span>
+                                      </button>
+                                    )}
+                                    {onRenameModuleGroup && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setRenamingKey(rowKey);
+                                          setRenameDraft(grp.name);
+                                        }}
+                                        className="rounded p-1 text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200"
+                                        title="Rename group (all slots together)"
+                                      >
+                                        <Pencil className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                    {onDeleteModuleGroup && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onDeleteModuleGroup(
+                                            initialModule.id,
+                                            kind,
+                                            grp.name
+                                          )
+                                        }
+                                        className="rounded p-1 text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600"
+                                        title="Delete entire group"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </>
+                              )}
+                            </div>
+
+                            <div className="space-y-1 pl-2 border-l-2 border-slate-200 dark:border-slate-700">
+                              {grp.events.map((evt) => {
+                                const day = DAYS_OF_WEEK.find(
+                                  (d) => d.index === evt.day
+                                )?.short;
+                                return (
+                                  <div
+                                    key={evt.id}
+                                    className="flex items-center justify-between text-[11px]"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => onEditEvent?.(evt)}
+                                      className="flex-1 text-left truncate text-slate-600 dark:text-slate-300 hover:underline"
+                                    >
+                                      {day}{' '}
+                                      {formatTimeRange(
+                                        evt.startMinutes,
+                                        evt.endMinutes,
+                                        settings.timeFormat
+                                      )}
+                                      {evt.location ? ` · ${evt.location}` : ''}
+                                    </button>
+                                    {onDeleteEvent && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onDeleteEvent(evt.id)}
+                                        className="ml-2 rounded p-0.5 text-slate-400 hover:text-rose-600"
+                                        title="Remove this slot from group"
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
 

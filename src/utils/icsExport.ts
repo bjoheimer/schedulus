@@ -1,6 +1,7 @@
 import { EVENT_KIND_MAP } from '../constants/colors';
 import type { DayOfWeek, Schedule } from '../types/schedule';
 import { addDaysToIsoDate, getActiveExams, parseIsoDate } from './exams';
+import { getVisibleEvents } from './groups';
 import { minutesToTime, timeToMinutes } from './time';
 
 export interface HolidayExclusion {
@@ -154,14 +155,6 @@ export function computeWeeklyEventDates(
   return { validDates, excludedOccurrences };
 }
 
-function getVisibleWeeklyEvents(schedule: Schedule) {
-  const moduleMap = new Map(schedule.modules.map((m) => [m.id, m]));
-  return schedule.events.filter((evt) => {
-    if (!evt.moduleId) return true;
-    return moduleMap.get(evt.moduleId)?.visible ?? false;
-  });
-}
-
 export function previewIcsExport(
   schedule: Schedule,
   options: IcsExportOptions
@@ -172,7 +165,7 @@ export function previewIcsExport(
   let skippedHolidayOccurrences = 0;
 
   if (options.includeClasses && options.startDate && options.endDate) {
-    const visibleEvents = getVisibleWeeklyEvents(schedule);
+    const visibleEvents = getVisibleEvents(schedule);
     for (const evt of visibleEvents) {
       const { validDates, excludedOccurrences } = computeWeeklyEventDates(
         evt.day,
@@ -227,7 +220,7 @@ export function buildScheduleIcs(
 
   // 1. Recurring weekly class events
   if (options.includeClasses && options.startDate && options.endDate) {
-    const visibleEvents = getVisibleWeeklyEvents(schedule);
+    const visibleEvents = getVisibleEvents(schedule);
 
     for (const evt of visibleEvents) {
       const { validDates, excludedOccurrences } = computeWeeklyEventDates(
@@ -242,8 +235,11 @@ export function buildScheduleIcs(
       const lastDate = validDates[validDates.length - 1];
       const mod = evt.moduleId ? moduleMap.get(evt.moduleId) : undefined;
       const kindLabel = EVENT_KIND_MAP[evt.kind]?.label ?? evt.kind;
+      const kindWithGroup = evt.group
+        ? `${kindLabel} · ${evt.group}`
+        : kindLabel;
       const codePrefix = mod?.shortCode ? `[${mod.shortCode}] ` : '';
-      const summary = `${codePrefix}${evt.title || mod?.name || 'Event'} (${kindLabel})`;
+      const summary = `${codePrefix}${evt.title || mod?.name || 'Event'} (${kindWithGroup})`;
 
       const descParts: string[] = [];
       if (evt.notes) descParts.push(evt.notes);

@@ -148,6 +148,11 @@ export function EventCard({
             <span className="font-medium">
               {columnCount > 1 ? kindMeta?.shortLabel : kindMeta?.label}
             </span>
+            {event.group && (
+              <span className="rounded bg-black/10 dark:bg-white/15 px-1 py-0 text-[9px] font-semibold">
+                {event.group}
+              </span>
+            )}
             <span className="tabular-nums">
               · {formatTimeRange(event.startMinutes, event.endMinutes, timeFormat)}
             </span>

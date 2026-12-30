@@ -21,6 +21,7 @@ export function createSampleSchedules(): Schedule[] {
           color: 'indigo',
           visible: true,
           credits: 6,
+          selectedGroups: { exercise: 'Group B' },
           exams: [
             {
               id: 'exam-algo-mid',
@@ -122,10 +123,24 @@ export function createSampleSchedules(): Schedule[] {
           notes: '',
         },
         {
+          id: 'evt-algo-ex-a',
+          moduleId: 'mod-algo',
+          title: 'Algorithms & Data Structures',
+          kind: 'exercise',
+          group: 'Group A',
+          day: 1,
+          startMinutes: 14 * 60 + 15,
+          endMinutes: 15 * 60 + 45,
+          slotId: 'slot-4',
+          location: 'MI 02.07.014',
+          notes: 'Alternative exercise group',
+        },
+        {
           id: 'evt-algo-ex',
           moduleId: 'mod-algo',
           title: 'Algorithms & Data Structures',
           kind: 'exercise',
+          group: 'Group B',
           day: 3,
           startMinutes: 10 * 60 + 15,
           endMinutes: 11 * 60 + 45,

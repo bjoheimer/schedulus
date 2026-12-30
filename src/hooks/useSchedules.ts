@@ -12,6 +12,10 @@ import type {
   ScheduleEvent,
   TimeSlot,
 } from '../types/schedule';
+import {
+  normalizeGroupName,
+  reconcileModuleSelectedGroups,
+} from '../utils/groups';
 import { createId } from '../utils/id';
 import {
   FILE_SYNCED_KEY,
@@ -52,6 +56,7 @@ export interface EventInput {
   moduleId: string | null;
   title: string;
   kind: EventKind;
+  group?: string;
   day: DayOfWeek;
   startMinutes: number;
   endMinutes: number;
@@ -542,17 +547,46 @@ export function useSchedules() {
 
   const addEvent = useCallback(
     (input: EventInput): ScheduleEvent => {
+      const normalizedGroup =
+        input.moduleId !== null ? normalizeGroupName(input.group) : undefined;
       const evt: ScheduleEvent = {
         id: createId('evt'),
         ...input,
         title: input.title.trim(),
         location: input.location.trim(),
         notes: input.notes.trim(),
+        ...(normalizedGroup ? { group: normalizedGroup } : { group: undefined }),
       };
-      updateActiveSchedule((s) => ({
-        ...s,
-        events: [...s.events, evt],
-      }));
+      if (!normalizedGroup) {
+        delete evt.group;
+      }
+      updateActiveSchedule((s) => {
+        const nextEvents = [...s.events, evt];
+        if (evt.moduleId === null) {
+          return { ...s, events: nextEvents };
+        }
+        const modEvents = nextEvents.filter((e) => e.moduleId === evt.moduleId);
+        return {
+          ...s,
+          events: nextEvents,
+          modules: s.modules.map((m) => {
+            if (m.id !== evt.moduleId) return m;
+            const updatedMod: ModuleItem = normalizedGroup
+              ? {
+                  ...m,
+                  selectedGroups: {
+                    ...(m.selectedGroups ?? {}),
+                    [evt.kind]: normalizedGroup,
+                  },
+                }
+              : m;
+            const reconciled = reconcileModuleSelectedGroups(updatedMod, modEvents);
+            if (reconciled) return { ...updatedMod, selectedGroups: reconciled };
+            const { selectedGroups: _unused, ...rest } = updatedMod;
+            return rest;
+          }),
+        };
+      });
       return evt;
     },
     [updateActiveSchedule]
@@ -560,31 +594,211 @@ export function useSchedules() {
 
   const updateEvent = useCallback(
     (eventId: string, patch: Partial<EventInput>) => {
-      updateActiveSchedule((s) => ({
-        ...s,
-        events: s.events.map((e) =>
-          e.id === eventId
-            ? {
-                ...e,
-                ...patch,
-                title: patch.title !== undefined ? patch.title.trim() : e.title,
-                location:
-                  patch.location !== undefined ? patch.location.trim() : e.location,
-                notes: patch.notes !== undefined ? patch.notes.trim() : e.notes,
-              }
-            : e
-        ),
-      }));
+      updateActiveSchedule((s) => {
+        const prevEvent = s.events.find((e) => e.id === eventId);
+        if (!prevEvent) return s;
+
+        const nextModuleId =
+          patch.moduleId !== undefined ? patch.moduleId : prevEvent.moduleId;
+        const nextKind = patch.kind !== undefined ? patch.kind : prevEvent.kind;
+        const rawGroup =
+          patch.group !== undefined ? patch.group : prevEvent.group;
+        const normalizedGroup =
+          nextModuleId !== null ? normalizeGroupName(rawGroup) : undefined;
+
+        const nextEvents = s.events.map((e) => {
+          if (e.id !== eventId) return e;
+          const updated: ScheduleEvent = {
+            ...e,
+            ...patch,
+            moduleId: nextModuleId,
+            kind: nextKind,
+            title: patch.title !== undefined ? patch.title.trim() : e.title,
+            location:
+              patch.location !== undefined ? patch.location.trim() : e.location,
+            notes: patch.notes !== undefined ? patch.notes.trim() : e.notes,
+          };
+          if (normalizedGroup) {
+            updated.group = normalizedGroup;
+          } else {
+            delete updated.group;
+          }
+          return updated;
+        });
+
+        const affectedModuleIds = new Set<string>();
+        if (prevEvent.moduleId) affectedModuleIds.add(prevEvent.moduleId);
+        if (nextModuleId) affectedModuleIds.add(nextModuleId);
+
+        const nextModules = s.modules.map((m) => {
+          if (!affectedModuleIds.has(m.id)) return m;
+          const modEvents = nextEvents.filter((e) => e.moduleId === m.id);
+          const candidateMod: ModuleItem =
+            m.id === nextModuleId && normalizedGroup && patch.group !== undefined
+              ? {
+                  ...m,
+                  selectedGroups: {
+                    ...(m.selectedGroups ?? {}),
+                    [nextKind]: normalizedGroup,
+                  },
+                }
+              : m;
+          const reconciled = reconcileModuleSelectedGroups(
+            candidateMod,
+            modEvents
+          );
+          if (reconciled) {
+            return { ...candidateMod, selectedGroups: reconciled };
+          }
+          const { selectedGroups: _unused, ...rest } = candidateMod;
+          return rest;
+        });
+
+        return {
+          ...s,
+          modules: nextModules,
+          events: nextEvents,
+        };
+      });
     },
     [updateActiveSchedule]
   );
 
   const deleteEvent = useCallback(
     (eventId: string) => {
-      updateActiveSchedule((s) => ({
-        ...s,
-        events: s.events.filter((e) => e.id !== eventId),
-      }));
+      updateActiveSchedule((s) => {
+        const target = s.events.find((e) => e.id === eventId);
+        const nextEvents = s.events.filter((e) => e.id !== eventId);
+        if (!target || !target.moduleId) {
+          return { ...s, events: nextEvents };
+        }
+        const modEvents = nextEvents.filter(
+          (e) => e.moduleId === target.moduleId
+        );
+        return {
+          ...s,
+          events: nextEvents,
+          modules: s.modules.map((m) => {
+            if (m.id !== target.moduleId) return m;
+            const reconciled = reconcileModuleSelectedGroups(m, modEvents);
+            if (reconciled) return { ...m, selectedGroups: reconciled };
+            const { selectedGroups: _unused, ...rest } = m;
+            return rest;
+          }),
+        };
+      });
+    },
+    [updateActiveSchedule]
+  );
+
+  const setModuleSelectedGroup = useCallback(
+    (moduleId: string, kind: EventKind, group: string) => {
+      const normalized = normalizeGroupName(group);
+      if (!normalized) return;
+      updateActiveSchedule((s) => {
+        const modEvents = s.events.filter((e) => e.moduleId === moduleId);
+        return {
+          ...s,
+          modules: s.modules.map((m) => {
+            if (m.id !== moduleId) return m;
+            const candidate: ModuleItem = {
+              ...m,
+              selectedGroups: {
+                ...(m.selectedGroups ?? {}),
+                [kind]: normalized,
+              },
+            };
+            const reconciled = reconcileModuleSelectedGroups(
+              candidate,
+              modEvents
+            );
+            if (reconciled) return { ...candidate, selectedGroups: reconciled };
+            const { selectedGroups: _unused, ...rest } = candidate;
+            return rest;
+          }),
+        };
+      });
+    },
+    [updateActiveSchedule]
+  );
+
+  const renameModuleGroup = useCallback(
+    (moduleId: string, kind: EventKind, oldGroup: string, newGroup: string) => {
+      const normalizedOld = normalizeGroupName(oldGroup);
+      if (!normalizedOld) return;
+      const normalizedNew = normalizeGroupName(newGroup);
+      if (normalizedOld === normalizedNew) return;
+
+      updateActiveSchedule((s) => {
+        const nextEvents = s.events.map((e) => {
+          if (
+            e.moduleId !== moduleId ||
+            e.kind !== kind ||
+            normalizeGroupName(e.group) !== normalizedOld
+          ) {
+            return e;
+          }
+          if (normalizedNew) {
+            return { ...e, group: normalizedNew };
+          }
+          const { group: _unused, ...rest } = e;
+          return rest;
+        });
+
+        const modEvents = nextEvents.filter((e) => e.moduleId === moduleId);
+        return {
+          ...s,
+          events: nextEvents,
+          modules: s.modules.map((m) => {
+            if (m.id !== moduleId) return m;
+            const nextSelected = { ...(m.selectedGroups ?? {}) };
+            if (normalizeGroupName(nextSelected[kind]) === normalizedOld) {
+              if (normalizedNew) {
+                nextSelected[kind] = normalizedNew;
+              } else {
+                delete nextSelected[kind];
+              }
+            }
+            const reconciled = reconcileModuleSelectedGroups(
+              { ...m, selectedGroups: nextSelected },
+              modEvents
+            );
+            if (reconciled) return { ...m, selectedGroups: reconciled };
+            const { selectedGroups: _unused, ...rest } = m;
+            return rest;
+          }),
+        };
+      });
+    },
+    [updateActiveSchedule]
+  );
+
+  const deleteModuleGroup = useCallback(
+    (moduleId: string, kind: EventKind, group: string) => {
+      const normalized = normalizeGroupName(group);
+      if (!normalized) return;
+      updateActiveSchedule((s) => {
+        const nextEvents = s.events.filter(
+          (e) =>
+            !(
+              e.moduleId === moduleId &&
+              e.kind === kind &&
+              normalizeGroupName(e.group) === normalized
+            )
+        );
+        const modEvents = nextEvents.filter((e) => e.moduleId === moduleId);
+        return {
+          ...s,
+          events: nextEvents,
+          modules: s.modules.map((m) => {
+            if (m.id !== moduleId) return m;
+            const reconciled = reconcileModuleSelectedGroups(m, modEvents);
+            if (reconciled) return { ...m, selectedGroups: reconciled };
+            const { selectedGroups: _unused, ...rest } = m;
+            return rest;
+          }),
+        };
+      });
     },
     [updateActiveSchedule]
   );
@@ -746,6 +960,40 @@ export function useSchedules() {
     [updateActiveSchedule]
   );
 
+  const applyOptimizerPlan = useCallback(
+    (
+      visibleModuleIds: Set<string>,
+      selectedGroupsByModule: Record<string, Partial<Record<EventKind, string>>>
+    ) => {
+      updateActiveSchedule((s) => ({
+        ...s,
+        modules: s.modules.map((m) => {
+          const isVisible = visibleModuleIds.has(m.id);
+          const planned = selectedGroupsByModule[m.id];
+          if (!isVisible || !planned) {
+            return { ...m, visible: isVisible };
+          }
+          const modEvents = s.events.filter((e) => e.moduleId === m.id);
+          const candidate: ModuleItem = {
+            ...m,
+            visible: true,
+            selectedGroups: {
+              ...(m.selectedGroups ?? {}),
+              ...planned,
+            },
+          };
+          const reconciled = reconcileModuleSelectedGroups(candidate, modEvents);
+          if (reconciled) {
+            return { ...candidate, selectedGroups: reconciled };
+          }
+          const { selectedGroups: _unused, ...rest } = candidate;
+          return rest;
+        }),
+      }));
+    },
+    [updateActiveSchedule]
+  );
+
   const importWorkspaceMerge = useCallback(
     (imported: PersistedAppState): number => {
       let addedCount = 0;
@@ -824,10 +1072,14 @@ export function useSchedules() {
     toggleModule,
     toggleAllModules,
     setModuleVisibilities,
+    applyOptimizerPlan,
     deleteModule,
     addEvent,
     updateEvent,
     deleteEvent,
+    setModuleSelectedGroup,
+    renameModuleGroup,
+    deleteModuleGroup,
     moveEventToSlot,
     addModuleExam,
     updateModuleExam,

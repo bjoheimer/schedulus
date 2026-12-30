@@ -72,6 +72,8 @@ export interface ModuleItem {
   credits?: number;
   description?: string;
   exams?: ExamEntry[];
+  /** Active group selection per EventKind that has grouped sessions. */
+  selectedGroups?: Partial<Record<EventKind, string>>;
 }
 
 export interface ScheduleEvent {
@@ -79,6 +81,8 @@ export interface ScheduleEvent {
   moduleId: string | null; // null = standalone custom event
   title: string; // custom title or defaults to module name
   kind: EventKind;
+  /** Optional alternative group label within (moduleId, kind), e.g. "Group A". */
+  group?: string;
   day: DayOfWeek;
   startMinutes: number; // minutes from midnight (0..1440)
   endMinutes: number;
@@ -103,5 +107,6 @@ export interface Schedule {
 export type QuickPlaceState = {
   moduleId: string;
   kind: EventKind;
+  group?: string;
   defaultLocation: string;
 } | null;

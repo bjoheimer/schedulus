@@ -15,12 +15,19 @@ import { formatCreditBadge } from '../constants/settings';
 import type {
   AppSettings,
   AppView,
+  EventKind,
   ModuleItem,
   QuickPlaceState,
   Schedule,
   ScheduleEvent,
 } from '../types/schedule';
 import { formatReadableDate } from '../utils/exams';
+import {
+  getEffectiveSelectedGroups,
+  getModuleGroupsByKind,
+  getVisibleEvents,
+  normalizeGroupName,
+} from '../utils/groups';
 import { formatDurationHours, formatTimeRange } from '../utils/time';
 
 interface ModuleSidebarProps {
@@ -33,6 +40,7 @@ interface ModuleSidebarProps {
   onSetQuickPlace: (next: QuickPlaceState) => void;
   onToggleModule: (moduleId: string) => void;
   onToggleAllModules: (visible: boolean) => void;
+  onSelectModuleGroup: (moduleId: string, kind: EventKind, group: string) => void;
   onAddModule: () => void;
   onEditModule: (mod: ModuleItem) => void;
   onDeleteModule: (moduleId: string) => void;
@@ -49,6 +57,7 @@ export function ModuleSidebar({
   onSetQuickPlace,
   onToggleModule,
   onToggleAllModules,
+  onSelectModuleGroup,
   onAddModule,
   onEditModule,
   onDeleteModule,
@@ -70,11 +79,7 @@ export function ModuleSidebar({
     });
   };
 
-  const moduleMap = new Map(schedule.modules.map((m) => [m.id, m]));
-  const visibleEvents = schedule.events.filter((e) => {
-    if (!e.moduleId) return true;
-    return moduleMap.get(e.moduleId)?.visible ?? false;
-  });
+  const visibleEvents = getVisibleEvents(schedule);
 
   const totalWeeklyMinutes = visibleEvents.reduce(
     (sum, evt) => sum + (evt.endMinutes - evt.startMinutes),
@@ -91,13 +96,34 @@ export function ModuleSidebar({
   const summarizeModuleEvents = (moduleId: string): string => {
     const evts = schedule.events.filter((e) => e.moduleId === moduleId);
     if (evts.length === 0) return 'No sessions yet';
-    const counts = new Map<string, number>();
+    const fixedCounts = new Map<EventKind, number>();
+    const groupsByKind = getModuleGroupsByKind(evts, moduleId);
+    const kindOrder: EventKind[] = [];
+    const seenKind = new Set<EventKind>();
+
     for (const evt of evts) {
-      const short = EVENT_KIND_MAP[evt.kind]?.shortLabel ?? evt.kind;
-      counts.set(short, (counts.get(short) ?? 0) + 1);
+      if (!seenKind.has(evt.kind)) {
+        seenKind.add(evt.kind);
+        kindOrder.push(evt.kind);
+      }
+      if (!normalizeGroupName(evt.group)) {
+        fixedCounts.set(evt.kind, (fixedCounts.get(evt.kind) ?? 0) + 1);
+      }
     }
-    return Array.from(counts.entries())
-      .map(([label, n]) => `${n} ${label}`)
+
+    return kindOrder
+      .map((kind) => {
+        const short = EVENT_KIND_MAP[kind]?.shortLabel ?? kind;
+        const fixed = fixedCounts.get(kind) ?? 0;
+        const groups = groupsByKind[kind] ?? [];
+        if (groups.length > 0 && fixed > 0) {
+          return `${fixed} ${short} + ${groups.length} grp`;
+        }
+        if (groups.length > 0) {
+          return `${short} (${groups.length} grp)`;
+        }
+        return `${fixed} ${short}`;
+      })
       .join(' · ');
   };
 
@@ -110,9 +136,19 @@ export function ModuleSidebar({
     if (quickPlace?.moduleId === mod.id) {
       onSetQuickPlace(null);
     } else {
+      const modEvents = schedule.events.filter((e) => e.moduleId === mod.id);
+      const lectureGroups = getModuleGroupsByKind(modEvents, mod.id).lecture ?? [];
+      const hasFixedLecture = modEvents.some(
+        (e) => e.kind === 'lecture' && !normalizeGroupName(e.group)
+      );
+      const effectiveGroups = getEffectiveSelectedGroups(mod, modEvents);
       onSetQuickPlace({
         moduleId: mod.id,
         kind: 'lecture',
+        group:
+          lectureGroups.length > 0 && !hasFixedLecture
+            ? effectiveGroups.lecture
+            : undefined,
         defaultLocation: '',
       });
     }
@@ -204,6 +240,10 @@ export function ModuleSidebar({
             const modExams = [...(mod.exams ?? [])].sort((a, b) =>
               a.date.localeCompare(b.date)
             );
+            const modEvents = schedule.events.filter((e) => e.moduleId === mod.id);
+            const modGroupsByKind = getModuleGroupsByKind(modEvents, mod.id);
+            const groupedKinds = Object.keys(modGroupsByKind) as EventKind[];
+            const effectiveGroups = getEffectiveSelectedGroups(mod, modEvents);
 
             return (
               <div
@@ -273,6 +313,56 @@ export function ModuleSidebar({
                       <span>· {formatCreditBadge(mod.credits, settings.creditUnit)}</span>
                     )}
                   </div>
+                  {groupedKinds.length > 0 && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-1.5 space-y-1"
+                    >
+                      {groupedKinds.map((kind) => {
+                        const groups = modGroupsByKind[kind] ?? [];
+                        const activeGrp = effectiveGroups[kind];
+                        const kindShort = EVENT_KIND_MAP[kind]?.shortLabel ?? kind;
+                        return (
+                          <div
+                            key={kind}
+                            className="flex flex-wrap items-center gap-1 text-[10px]"
+                          >
+                            <span className="font-medium text-slate-400 dark:text-slate-500">
+                              {kindShort}:
+                            </span>
+                            {groups.map((grp) => {
+                              const isSelected = activeGrp === grp;
+                              return (
+                                <button
+                                  key={grp}
+                                  type="button"
+                                  onClick={() =>
+                                    onSelectModuleGroup(mod.id, kind, grp)
+                                  }
+                                  style={
+                                    isSelected
+                                      ? {
+                                          backgroundColor: theme.swatchHex,
+                                          borderColor: theme.swatchHex,
+                                          color: '#FFFFFF',
+                                        }
+                                      : undefined
+                                  }
+                                  className={`rounded-md border px-1.5 py-0.5 font-medium leading-none transition-colors ${
+                                    isSelected
+                                      ? 'shadow-2xs'
+                                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                                  }`}
+                                >
+                                  {grp}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   {(modExams.length > 0 || mod.description) && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-medium text-slate-500 dark:text-slate-400">
                       {modExams.length > 0 && (

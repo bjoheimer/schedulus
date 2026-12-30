@@ -17,6 +17,12 @@ import type {
   ScheduleEvent,
 } from '../../types/schedule';
 import { formatReadableDate } from '../../utils/exams';
+import {
+  getModuleGroupsByKind,
+  getVisibleEvents,
+  normalizeGroupName,
+  suggestNextGroupName,
+} from '../../utils/groups';
 import { eventsOverlap } from '../../utils/overlap';
 import {
   formatTimeRange,
@@ -43,6 +49,7 @@ interface EventModalProps {
     moduleId: string | null;
     title: string;
     kind: EventKind;
+    group?: string;
     day: DayOfWeek;
     startMinutes: number;
     endMinutes: number;
@@ -90,6 +97,9 @@ export function EventModal({
     existing?.customColor ?? 'slate'
   );
   const [kind, setKind] = useState<EventKind>(existing?.kind ?? 'lecture');
+  const [group, setGroup] = useState<string | undefined>(
+    normalizeGroupName(existing?.group)
+  );
   const [title, setTitle] = useState(existing?.title ?? '');
   const [day, setDay] = useState<DayOfWeek>(
     existing?.day ?? draft.day ?? schedule.activeDays[0] ?? 0
@@ -127,6 +137,12 @@ export function EventModal({
 
   const selectedModule = schedule.modules.find((m) => m.id === moduleId) ?? null;
 
+  const existingGroupsForKind = useMemo(() => {
+    if (!moduleId) return [];
+    const byKind = getModuleGroupsByKind(schedule.events, moduleId);
+    return byKind[kind] ?? [];
+  }, [schedule.events, moduleId, kind]);
+
   const resolvedTimes = useMemo(() => {
     if (useSlot) {
       const slot = schedule.timeSlots.find((s) => s.id === selectedSlotId);
@@ -145,14 +161,17 @@ export function EventModal({
     };
   }, [useSlot, selectedSlotId, schedule.timeSlots, startTime, endTime]);
 
-  // Live overlap preview against visible events
+  // Live overlap preview against active/visible events (ignoring mutually exclusive groups)
   const overlappingEvents = useMemo(() => {
     if (resolvedTimes.endMinutes <= resolvedTimes.startMinutes) return [];
+    const normalizedCandidateGroup =
+      moduleId !== null ? normalizeGroupName(group) : undefined;
     const candidate: ScheduleEvent = {
       id: existing?.id ?? '__draft__',
       moduleId,
       title: title || selectedModule?.name || 'Event',
       kind,
+      group: normalizedCandidateGroup,
       day,
       startMinutes: resolvedTimes.startMinutes,
       endMinutes: resolvedTimes.endMinutes,
@@ -160,10 +179,20 @@ export function EventModal({
       location,
       notes,
     };
-    const moduleMap = new Map(schedule.modules.map((m) => [m.id, m]));
-    return schedule.events.filter((evt) => {
+    return getVisibleEvents(schedule).filter((evt) => {
       if (evt.id === existing?.id) return false;
-      if (evt.moduleId && moduleMap.get(evt.moduleId)?.visible === false) return false;
+      const evtGroup = normalizeGroupName(evt.group);
+      // Mutually exclusive alternative groups of the same (module, kind) do not conflict
+      if (
+        moduleId !== null &&
+        evt.moduleId === moduleId &&
+        evt.kind === kind &&
+        normalizedCandidateGroup &&
+        evtGroup &&
+        normalizedCandidateGroup !== evtGroup
+      ) {
+        return false;
+      }
       return eventsOverlap(candidate, evt);
     });
   }, [
@@ -173,11 +202,11 @@ export function EventModal({
     title,
     selectedModule?.name,
     kind,
+    group,
     day,
     location,
     notes,
-    schedule.modules,
-    schedule.events,
+    schedule,
   ]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -196,10 +225,13 @@ export function EventModal({
       return;
     }
 
+    const normalizedGroup =
+      moduleId !== null ? normalizeGroupName(group) : undefined;
     onSave({
       moduleId,
       title: finalTitle,
       kind,
+      ...(normalizedGroup ? { group: normalizedGroup } : { group: undefined }),
       day,
       startMinutes: resolvedTimes.startMinutes,
       endMinutes: resolvedTimes.endMinutes,
@@ -306,6 +338,66 @@ export function EventModal({
               ))}
             </div>
           </div>
+
+          {/* Group / Alternative */}
+          {moduleId !== null && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Group / Alternative
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setGroup(undefined)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                    group === undefined
+                      ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                      : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  Fixed
+                </button>
+                {existingGroupsForKind.map((grp) => (
+                  <button
+                    key={grp}
+                    type="button"
+                    onClick={() => setGroup(grp)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                      group === grp
+                        ? 'bg-indigo-600 text-white'
+                        : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {grp}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGroup(suggestNextGroupName(existingGroupsForKind))
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-dashed border-indigo-300 dark:border-indigo-700 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>New Group</span>
+                </button>
+              </div>
+              {group !== undefined && (
+                <div className="mt-2 space-y-1">
+                  <input
+                    type="text"
+                    value={group}
+                    onChange={(e) => setGroup(e.target.value)}
+                    placeholder="e.g. Group A, Group 1, Prof. Smith"
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Sessions with the same type &amp; group name are taken together (e.g. two weekly slots in Group A).
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Title */}
           <div>

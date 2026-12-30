@@ -12,6 +12,7 @@ import {
   formatReadableDate,
   getActiveExams,
 } from './exams';
+import { getVisibleEvents } from './groups';
 import { computeScheduleLayout } from './overlap';
 import {
   computeGridBounds,
@@ -47,11 +48,7 @@ export function buildSchedulePdf(
   const marginX = 12;
 
   const moduleMap = new Map(schedule.modules.map((m) => [m.id, m]));
-  const visibleEvents = schedule.events.filter((evt) => {
-    if (!evt.moduleId) return true;
-    const mod = moduleMap.get(evt.moduleId);
-    return mod ? mod.visible : false;
-  });
+  const visibleEvents = getVisibleEvents(schedule);
 
   const layout = computeScheduleLayout(visibleEvents);
   const { startMinutes: gridStart, endMinutes: gridEnd } = computeGridBounds(
@@ -293,9 +290,10 @@ export function buildSchedulePdf(
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(5.8);
         doc.setTextColor(71, 85, 105);
-        const metaLine = sanitizePdfText(
-          evt.slotId === null ? `${kindLabel} - ${timeStr}` : `${kindLabel} - ${timeStr}`
-        );
+        const kindWithGroup = evt.group
+          ? `${kindLabel} (${evt.group})`
+          : kindLabel;
+        const metaLine = sanitizePdfText(`${kindWithGroup} - ${timeStr}`);
         const metaLines = doc.splitTextToSize(metaLine, textMaxW) as string[];
         if (metaLines[0]) {
           doc.text(metaLines[0], textX, cursorY);

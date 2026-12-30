@@ -118,4 +118,21 @@ describe('iCalendar (.ics) export', () => {
     expect(ics).toContain('DTEND;VALUE=DATE:20270301');
     expect(ics).toContain('DESCRIPTION:Oral exam details');
   });
+
+  it('excludes unselected alternative groups and includes active group label in summary', () => {
+    const [sample] = createSampleSchedules();
+    const ics = buildScheduleIcs(sample, {
+      includeClasses: true,
+      startDate: '2026-10-12',
+      endDate: '2026-10-23',
+      exclusions: [],
+      includeExams: false,
+      includeDescriptions: false,
+      timeZone: 'Europe/Berlin',
+    });
+
+    expect(ics).toContain('Exercise · Group B');
+    expect(ics).not.toContain('Exercise · Group A');
+    expect(ics).not.toContain('MI 02.07.014');
+  });
 });

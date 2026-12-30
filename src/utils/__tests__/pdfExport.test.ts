@@ -54,4 +54,12 @@ describe('PDF export', () => {
     const examsDoc = buildExamsPdf(sample, usSettings);
     expect(examsDoc.output('arraybuffer').byteLength).toBeGreaterThan(1000);
   });
+
+  it('renders only active alternative groups into the timetable PDF', () => {
+    const [sample] = createSampleSchedules();
+    const doc = buildSchedulePdf(sample);
+    const pdfText = doc.output();
+    expect(pdfText).toContain('Group B');
+    expect(pdfText).not.toContain('Group A');
+  });
 });

@@ -19,10 +19,11 @@ A fast, local-first semester schedule planner for school and university students
 - **1-Click Quick-Place & Drag-and-Drop**: Select a module to enter Quick-Place mode and drop lectures, exercises, tutorials, labs, or seminars into time slots with a single click—or drag modules and events directly onto the grid.
 - **Arbitrary Non-Slot Events**: Add manual custom-time events anywhere on the continuous proportional time axis.
 - **Toggleable Color-Coded Modules & Descriptions**: Group sessions under modules, store course contents and exam formalities in module notes, and toggle modules on/off with checkboxes to compare plans.
+- **Alternative Course Groups (incl. Multi-Slot Groups)**: Define selectable alternatives within any category (e.g., *Lecture*, *Exercise*, *Tutorial*, *Lab*) with one or multiple weekly time slots per group. Switch active groups in 1 click from the sidebar or Quick-Place bar while seeing unselected alternatives as subtle ghost overlays.
 
 ### Conflict Detection & Schedule Optimizer
 - **Live Overlap Highlighting**: Colliding visible events split side-by-side with rose rings, diagonal stripes, and an overlap inspector in the header.
-- **Exact Conflict Resolver / Optimizer**: Uses a Branch-and-Bound Maximum Independent Set solver to find the largest conflict-free combination of modules (maximizing module count or credits/ECTS), with mandatory module pinning, standalone-event avoidance, tied alternatives, and conflict explanations.
+- **Exact Group-Aware Conflict Resolver / Optimizer**: Uses a unit-level bitmask Branch-and-Bound solver to find the largest conflict-free combination of modules and alternative groups (maximizing module count or credits/ECTS), ensuring exactly one group is chosen per grouped category, with mandatory module pinning, standalone-event avoidance, tied alternatives, and conflict explanations.
 
 ### Exam Calendar & Preparation Time
 - **Exam Dates per Module**: Attach one or more exam dates (`Midterm`, `Final Exam`, `Oral Exam`, `Retake`) with optional start time, duration, and room.
@@ -107,9 +108,10 @@ In development mode, `vite.config.ts` mounts `/api/data` backed by [server/fileS
 
 ---
 
-## Roadmap (`v1.1`)
-- **Alternative Exercise Groups**: Define selectable tutorial/exercise options within a module (e.g., *Pick 1 of Group A / B / C*) so the Optimizer picks the best group automatically.
+## Roadmap (`v1.2`)
 - **Bi-Weekly (A/B Week) Sessions**: Alternating-week support for labs and tutorials in overlap detection, timetable display, and `.ics` export.
+
+*Completed in `v1.1.0`: Alternative course groups (including multi-slot groups per week) & group-aware schedule optimizer.*
 
 ## License & Legal
 [MIT License](./LICENSE) © 2026 bjoheimer • [Impressum](./IMPRESSUM.md)

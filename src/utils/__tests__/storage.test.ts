@@ -65,4 +65,31 @@ describe('portable storage and migration helpers', () => {
       );
     }
   });
+
+  it('normalizes group labels and reconciles selectedGroups on import', () => {
+    const [s1] = createSampleSchedules();
+    const raw = JSON.stringify({
+      ...s1,
+      modules: s1.modules.map((m) =>
+        m.id === 'mod-algo'
+          ? {
+              ...m,
+              selectedGroups: { exercise: '  Group B  ', tutorial: 'Stale' },
+            }
+          : m
+      ),
+      events: s1.events.map((e) =>
+        e.id === 'evt-algo-ex' ? { ...e, group: '  Group B  ' } : e
+      ),
+    });
+
+    const parsed = parseImportedData(raw);
+    expect(parsed.kind).toBe('single');
+    if (parsed.kind === 'single') {
+      const modAlgo = parsed.schedule.modules.find((m) => m.id === 'mod-algo');
+      expect(modAlgo?.selectedGroups).toEqual({ exercise: 'Group B' });
+      const exB = parsed.schedule.events.find((e) => e.id === 'evt-algo-ex');
+      expect(exB?.group).toBe('Group B');
+    }
+  });
 });

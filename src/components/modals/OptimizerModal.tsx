@@ -8,9 +8,10 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
-import { DAYS_OF_WEEK, MODULE_COLORS } from '../../constants/colors';
+import { DAYS_OF_WEEK, EVENT_KIND_MAP, MODULE_COLORS } from '../../constants/colors';
 import { formatCreditBadge } from '../../constants/settings';
-import type { AppSettings, Schedule } from '../../types/schedule';
+import type { AppSettings, EventKind, Schedule } from '../../types/schedule';
+import { getEffectiveSelectedGroups, getModuleGroupsByKind } from '../../utils/groups';
 import {
   type OptimizerGoal,
   type OptimizerScope,
@@ -22,7 +23,10 @@ interface OptimizerModalProps {
   schedule: Schedule;
   settings: AppSettings;
   initialScope?: OptimizerScope;
-  onApply: (visibleModuleIds: Set<string>) => void;
+  onApply: (
+    visibleModuleIds: Set<string>,
+    selectedGroupsByModule: Record<string, Partial<Record<EventKind, string>>>
+  ) => void;
   onClose: () => void;
 }
 
@@ -67,14 +71,23 @@ export function OptimizerModal({
 
   const handleApply = () => {
     if (!activeSolution) return;
-    onApply(new Set(activeSolution.includedModuleIds));
+    onApply(
+      new Set(activeSolution.includedModuleIds),
+      activeSolution.selectedGroupsByModule
+    );
   };
 
   const includedSet = new Set(activeSolution?.includedModuleIds ?? []);
 
   const getExclusionReason = (modId: string): string => {
+    const modEvents = schedule.events.filter((e) => e.moduleId === modId);
+    const groupsByKind = getModuleGroupsByKind(modEvents, modId);
+    const groupedKinds = Object.keys(groupsByKind) as EventKind[];
+
     if (result.selfConflictingModuleIds.includes(modId)) {
-      return 'Contains overlapping sessions within the module itself';
+      return groupedKinds.length > 0
+        ? 'No internally conflict-free group combination within this module'
+        : 'Contains overlapping sessions within the module itself';
     }
     if (respectStandalone && result.standaloneConflictingModuleIds.includes(modId)) {
       const detail = result.conflictReasonsByModule[modId]?.find(
@@ -82,15 +95,37 @@ export function OptimizerModal({
       );
       if (detail) {
         const day = DAYS_OF_WEEK.find((d) => d.index === detail.day)?.short;
-        return `Overlaps ${detail.otherName} (${day} ${formatTimeRange(detail.startMinutes, detail.endMinutes, settings.timeFormat)})`;
+        const prefix =
+          groupedKinds.length > 0 && detail.group
+            ? 'All group options overlap '
+            : 'Overlaps ';
+        return `${prefix}${detail.otherName} (${day} ${formatTimeRange(detail.startMinutes, detail.endMinutes, settings.timeFormat)})`;
       }
-      return 'Overlaps a standalone event';
+      return groupedKinds.length > 0
+        ? 'All group options overlap standalone events'
+        : 'Overlaps a standalone event';
     }
 
     const details = (result.conflictReasonsByModule[modId] ?? []).filter(
       (d) => d.otherModuleId && includedSet.has(d.otherModuleId)
     );
     if (details.length > 0) {
+      if (groupedKinds.length > 0 && details.some((d) => Boolean(d.group))) {
+        const multiKinds = groupedKinds.filter(
+          (k) => (groupsByKind[k]?.length ?? 0) > 1
+        );
+        if (multiKinds.length > 0) {
+          const catNames = multiKinds
+            .map((k) => EVENT_KIND_MAP[k]?.label ?? k)
+            .join(', ');
+          const otherNames = Array.from(
+            new Set(details.map((d) => d.otherName))
+          )
+            .slice(0, 2)
+            .join(', ');
+          return `All ${catNames} groups overlap included modules (${otherNames})`;
+        }
+      }
       const first = details[0];
       const day = DAYS_OF_WEEK.find((d) => d.index === first.day)?.short;
       return `Overlaps ${first.otherName} (${day} ${formatTimeRange(first.startMinutes, first.endMinutes, settings.timeFormat)})`;
@@ -113,7 +148,7 @@ export function OptimizerModal({
                 Schedule Optimizer & Conflict Resolver
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Finds the largest conflict-free combination of modules automatically.
+                Finds the largest conflict-free combination of modules and alternative groups.
               </p>
             </div>
           </div>
@@ -233,7 +268,7 @@ export function OptimizerModal({
               </span>
               {result.solutions.map((sol, idx) => (
                 <button
-                  key={sol.includedModuleIds.join(',')}
+                  key={`${sol.includedModuleIds.join(',')}::${idx}`}
                   type="button"
                   onClick={() => setSelectedIndex(idx)}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
@@ -300,39 +335,85 @@ export function OptimizerModal({
                       if (!mod) return null;
                       const theme = MODULE_COLORS[mod.color];
                       const isPinned = pinnedIds.includes(id);
+                      const pickedGroups =
+                        activeSolution.selectedGroupsByModule[id] ?? {};
+                      const pickedKinds = Object.keys(
+                        pickedGroups
+                      ) as EventKind[];
+                      const currentGroups =
+                        pickedKinds.length > 0
+                          ? getEffectiveSelectedGroups(mod, schedule.events)
+                          : {};
 
                       return (
                         <div
                           key={id}
-                          className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs"
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
-                              <Check className="h-3 w-3 stroke-[2.5]" />
-                            </span>
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: theme.swatchHex }}
-                            />
-                            <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                              {mod.name}
-                            </span>
-                            {mod.shortCode && (
-                              <span className="text-[11px] text-slate-400">
-                                {mod.shortCode}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                                <Check className="h-3 w-3 stroke-[2.5]" />
                               </span>
-                            )}
-                            {mod.credits !== undefined && (
-                              <span className="text-[11px] text-slate-400 tabular-nums">
-                                · {formatCreditBadge(mod.credits, settings.creditUnit)}
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: theme.swatchHex }}
+                              />
+                              <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                {mod.name}
                               </span>
+                              {mod.shortCode && (
+                                <span className="text-[11px] text-slate-400">
+                                  {mod.shortCode}
+                                </span>
+                              )}
+                              {mod.credits !== undefined && (
+                                <span className="text-[11px] text-slate-400 tabular-nums">
+                                  ·{' '}
+                                  {formatCreditBadge(
+                                    mod.credits,
+                                    settings.creditUnit
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                            {pickedKinds.length > 0 && (
+                              <div className="mt-1 pl-6 flex flex-wrap gap-1.5">
+                                {pickedKinds.map((kind) => {
+                                  const chosen = pickedGroups[kind];
+                                  const prev = currentGroups[kind];
+                                  const switched =
+                                    prev && chosen && prev !== chosen;
+                                  const kindShort =
+                                    EVENT_KIND_MAP[kind]?.shortLabel ?? kind;
+                                  return (
+                                    <span
+                                      key={kind}
+                                      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                                        switched
+                                          ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                      }`}
+                                    >
+                                      <span>{kindShort}:</span>
+                                      {switched ? (
+                                        <span>
+                                          {prev} → {chosen}
+                                        </span>
+                                      ) : (
+                                        <span>{chosen}</span>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                              </div>
                             )}
                           </div>
                           <button
                             type="button"
                             onClick={() => togglePin(id)}
                             title={isPinned ? 'Unpin module' : 'Pin (must include)'}
-                            className={`rounded-md p-1 transition-colors ${
+                            className={`rounded-md p-1 transition-colors shrink-0 ${
                               isPinned
                                 ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
                                 : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -417,7 +498,7 @@ export function OptimizerModal({
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 px-4 sm:px-6 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:py-3.5">
           <span className="text-[11px] text-slate-400">
-            Applies by toggling module visibility (undoable with Ctrl+Z).
+            Updates module visibility and selected groups (undoable with Ctrl+Z).
           </span>
           <div className="flex items-center gap-2">
             <button

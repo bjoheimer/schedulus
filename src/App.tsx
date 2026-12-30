@@ -27,6 +27,7 @@ import {
   computeExamSummary,
   getActiveExams,
 } from './utils/exams';
+import { getVisibleEvents, normalizeGroupName } from './utils/groups';
 import type { OptimizerScope } from './utils/optimizer';
 import { exportScheduleToIcs } from './utils/icsExport';
 import { computeScheduleLayout } from './utils/overlap';
@@ -65,11 +66,14 @@ export function App() {
     updateModule,
     toggleModule,
     toggleAllModules,
-    setModuleVisibilities,
+    applyOptimizerPlan,
     deleteModule,
     addEvent,
     updateEvent,
     deleteEvent,
+    setModuleSelectedGroup,
+    renameModuleGroup,
+    deleteModuleGroup,
     moveEventToSlot,
     addModuleExam,
     updateModuleExam,
@@ -228,12 +232,19 @@ export function App() {
 
   const visibleEvents = useMemo(() => {
     if (!activeSchedule) return [];
-    const moduleMap = new Map(activeSchedule.modules.map((m) => [m.id, m]));
-    return activeSchedule.events.filter((evt) => {
-      if (!evt.moduleId) return true;
-      return moduleMap.get(evt.moduleId)?.visible ?? false;
-    });
+    return getVisibleEvents(activeSchedule);
   }, [activeSchedule]);
+
+  const ghostEvents = useMemo(() => {
+    if (!activeSchedule || !quickPlace) return [];
+    const visibleIds = new Set(visibleEvents.map((e) => e.id));
+    return activeSchedule.events.filter((evt) => {
+      if (visibleIds.has(evt.id)) return false;
+      if (evt.moduleId !== quickPlace.moduleId) return false;
+      if (evt.kind !== quickPlace.kind) return false;
+      return Boolean(normalizeGroupName(evt.group));
+    });
+  }, [activeSchedule, quickPlace, visibleEvents]);
 
   const layout = useMemo(
     () => computeScheduleLayout(visibleEvents),
@@ -265,10 +276,12 @@ export function App() {
 
   const handleQuickDropInSlot = (day: DayOfWeek, slot: TimeSlot) => {
     if (!quickPlace || !quickPlaceModule) return;
+    const normalizedGroup = normalizeGroupName(quickPlace.group);
     addEvent({
       moduleId: quickPlaceModule.id,
       title: quickPlaceModule.name,
       kind: quickPlace.kind,
+      ...(normalizedGroup ? { group: normalizedGroup } : {}),
       day,
       startMinutes: slot.startMinutes,
       endMinutes: slot.endMinutes,
@@ -279,8 +292,9 @@ export function App() {
     if (!quickPlaceModule.visible) {
       toggleModule(quickPlaceModule.id);
     }
+    const groupSuffix = normalizedGroup ? ` · ${normalizedGroup}` : '';
     showToast(
-      `Added ${quickPlaceModule.shortCode || quickPlaceModule.name} (${EVENT_KIND_MAP[quickPlace.kind].label})`
+      `Added ${quickPlaceModule.shortCode || quickPlaceModule.name} (${EVENT_KIND_MAP[quickPlace.kind].label}${groupSuffix})`
     );
   };
 
@@ -453,6 +467,7 @@ export function App() {
             onSetQuickPlace={setQuickPlace}
             onToggleModule={toggleModule}
             onToggleAllModules={toggleAllModules}
+            onSelectModuleGroup={setModuleSelectedGroup}
             onAddModule={() => setModuleModal({ mode: 'create' })}
             onEditModule={(mod) => setModuleModal({ mode: 'edit', module: mod })}
             onDeleteModule={(id) => {
@@ -467,6 +482,10 @@ export function App() {
               <QuickPlaceBar
                 quickPlace={quickPlace}
                 module={quickPlaceModule}
+                moduleEvents={activeSchedule.events.filter(
+                  (e) => e.moduleId === quickPlaceModule.id
+                )}
+                onSelectModuleGroup={setModuleSelectedGroup}
                 onChange={setQuickPlace}
                 onExit={() => setQuickPlace(null)}
               />
@@ -481,6 +500,7 @@ export function App() {
                       settings={settings}
                       layout={layout}
                       visibleEvents={visibleEvents}
+                      ghostEvents={ghostEvents}
                       quickPlace={quickPlace}
                       darkMode={darkMode}
                       onQuickDropInSlot={handleQuickDropInSlot}
@@ -615,6 +635,19 @@ export function App() {
             deleteEvent(eventId);
             showToast('Session removed');
           }}
+          onSelectModuleGroup={setModuleSelectedGroup}
+          onRenameModuleGroup={(modId, kind, oldGroup, newGroup) => {
+            renameModuleGroup(modId, kind, oldGroup, newGroup);
+            showToast(
+              newGroup.trim()
+                ? `Renamed group to "${newGroup.trim()}"`
+                : 'Converted group to fixed session(s)'
+            );
+          }}
+          onDeleteModuleGroup={(modId, kind, group) => {
+            deleteModuleGroup(modId, kind, group);
+            showToast(`Removed group "${group}"`);
+          }}
           onClose={() => setModuleModal(null)}
         />
       )}
@@ -679,8 +712,8 @@ export function App() {
           schedule={activeSchedule}
           settings={settings}
           initialScope={optimizerScope}
-          onApply={(visibleIds) => {
-            setModuleVisibilities(visibleIds);
+          onApply={(visibleIds, selectedGroupsByModule) => {
+            applyOptimizerPlan(visibleIds, selectedGroupsByModule);
             setOptimizerScope(null);
             showToast(
               `Applied optimal plan (${visibleIds.size} module${visibleIds.size === 1 ? '' : 's'})`

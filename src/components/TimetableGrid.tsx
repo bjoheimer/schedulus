@@ -23,6 +23,7 @@ interface TimetableGridProps {
   settings: AppSettings;
   layout: ScheduleLayoutResult;
   visibleEvents: ScheduleEvent[];
+  ghostEvents?: ScheduleEvent[];
   quickPlace: QuickPlaceState;
   darkMode: boolean;
   onQuickDropInSlot: (day: DayOfWeek, slot: TimeSlot) => void;
@@ -49,6 +50,7 @@ export function TimetableGrid({
   settings,
   layout,
   visibleEvents,
+  ghostEvents = [],
   quickPlace,
   darkMode,
   onQuickDropInSlot,
@@ -87,6 +89,16 @@ export function TimetableGrid({
     () => new Map(visibleEvents.map((e) => [e.id, e])),
     [visibleEvents]
   );
+
+  const ghostByDay = useMemo(() => {
+    const map = new Map<DayOfWeek, ScheduleEvent[]>();
+    for (const evt of ghostEvents) {
+      const list = map.get(evt.day);
+      if (list) list.push(evt);
+      else map.set(evt.day, [evt]);
+    }
+    return map;
+  }, [ghostEvents]);
 
   const { startMinutes: gridStart, endMinutes: gridEnd } = useMemo(
     () => computeGridBounds(schedule.timeSlots, visibleEvents),
@@ -241,6 +253,7 @@ export function TimetableGrid({
 
           {daysToRender.map((dayIdx, colIndex) => {
             const dayEvents = layout.byDay.get(dayIdx) ?? [];
+            const dayGhosts = ghostByDay.get(dayIdx) ?? [];
 
             return (
               <div
@@ -328,10 +341,13 @@ export function TimetableGrid({
                           }}
                         >
                           <Plus className="h-3 w-3 shrink-0" />
-                          <span className="truncate max-w-[180px] sm:max-w-[120px]">
+                          <span className="truncate max-w-[180px] sm:max-w-[140px]">
                             {isMobileDayView ? 'Drop ' : ''}
                             {quickModule.shortCode || quickModule.name} ·{' '}
                             {EVENT_KIND_MAP[quickPlace.kind]?.shortLabel}
+                            {quickPlace.group?.trim()
+                              ? ` · ${quickPlace.group.trim()}`
+                              : ''}
                           </span>
                         </span>
                       ) : (
@@ -347,6 +363,45 @@ export function TimetableGrid({
                         </span>
                       )}
                     </button>
+                  );
+                })}
+
+                {/* Alternative group ghost overlays while Quick-Placing */}
+                {dayGhosts.map((ghost) => {
+                  const mod = ghost.moduleId
+                    ? moduleMap.get(ghost.moduleId)
+                    : undefined;
+                  const theme = MODULE_COLORS[mod?.color ?? 'slate'];
+                  const top = (ghost.startMinutes - gridStart) * pxPerMinute + 2;
+                  const height = Math.max(
+                    24,
+                    (ghost.endMinutes - ghost.startMinutes) * pxPerMinute - 4
+                  );
+                  return (
+                    <div
+                      key={`ghost-${ghost.id}`}
+                      style={{
+                        top: `${top}px`,
+                        height: `${height}px`,
+                        borderColor: theme.swatchHex,
+                        backgroundColor: darkMode ? theme.darkBgHex : theme.bgHex,
+                        color: darkMode ? theme.darkTextHex : theme.textHex,
+                      }}
+                      className="pointer-events-none absolute inset-x-1.5 z-15 flex flex-col justify-start rounded-lg border border-dashed px-2 py-1 opacity-40 overflow-hidden"
+                    >
+                      <span className="truncate text-[10px] font-semibold">
+                        {ghost.group || 'Alternative'}
+                      </span>
+                      {height >= 36 && (
+                        <span className="truncate text-[9px] tabular-nums opacity-85">
+                          {formatTimeRange(
+                            ghost.startMinutes,
+                            ghost.endMinutes,
+                            settings.timeFormat
+                          )}
+                        </span>
+                      )}
+                    </div>
                   );
                 })}
 
